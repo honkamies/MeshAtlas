@@ -1,13 +1,26 @@
 # Zigbee Atlas
 
-> **Interactive Zigbee Mesh Topology, Custom Floorplan Studio, Live Hop-by-Hop Message Flow Visualizer & Failure Tracker for Home Assistant (ZHA & Zigbee2MQTT).**
+> **Interactive Zigbee Mesh Topology, Custom Floorplan Studio, Live Hop-by-Hop Message Flow Visualizer, Device Controls & Failure Tracker for Home Assistant (ZHA & Zigbee2MQTT).**
 
 ![License: MIT](https://img.shields.io/badge/License-MIT-cyan.svg)
 ![Home Assistant](https://img.shields.io/badge/Home%20Assistant-ZHA%20%26%20Z2M-41BDF5.svg)
 ![HACS Compatible](https://img.shields.io/badge/HACS-Custom%20Integration-orange.svg)
 [![Project Page](https://img.shields.io/badge/Website-GitHub%20Pages-22d3ee.svg)](https://honkamies.github.io/ZigbeeAtlas/)
 
-🌐 **Showcase & Docs:** [https://honkamies.github.io/ZigbeeAtlas/](https://honkamies.github.io/ZigbeeAtlas/)
+🌐 **Project Page & Gallery:** [https://honkamies.github.io/ZigbeeAtlas/](https://honkamies.github.io/ZigbeeAtlas/)
+
+---
+
+## Introduction
+
+Managing a growing Zigbee smart home quickly gets opaque: devices silently drop off, battery sensors cling to weak routers on the other side of the house, and it's hard to tell *which* repeater a sensor relies on — or *which* Home Assistant automations and dashboards will break if you replace or remove a device.
+
+**Zigbee Atlas** turns your Zigbee mesh into a live, interactive command center built for Home Assistant (**ZHA** and **Zigbee2MQTT**):
+
+- **See your real mesh — and your actual home:** Explore devices in Force, Radial Hop, or Hierarchy layouts, or upload your own multi-floor house floorplans with an **RF Signal Coverage Heatmap**.
+- **Watch messages travel live:** Glowing signal comets animate hop-by-hop from sensor → router → coordinator (and back on commands) in real time.
+- **Control, inspect & jump straight into Home Assistant:** Toggle lights/switches, blink physical devices with **Identify**, see every **HA automation, script, scene, and dashboard view** using a device (with 1-click deep-links), and repair or **Remove & Re-Pair** stubborn devices without hunting through menus.
+- **Catch problems before they cascade:** Track offline/missing devices, low batteries, weak links, 2.4 GHz Wi-Fi overlap, and **Single-Point-of-Failure (SPOF) routers** with a built-in **What-If Outage Simulator**.
 
 ---
 
@@ -50,6 +63,9 @@
 - **Live Device Controls & Identify**
   - Control paired Zigbee lights (ON/OFF, brightness, Kelvin color temperature), smart switches/plugs (with safety confirmations on critical power plugs), covers, fans, locks, selects, numbers, and **Identify buttons** (blink/flash a physical device to find it in a room).
   - Watch the glowing downlink command pulse travel from the Coordinator → Router(s) → Device, followed by the uplink confirmation pulse in real time.
+- **Home Assistant Usage & Deep-Links**
+  - Select any Zigbee device to see every **Home Assistant automation, script, scene, and Lovelace dashboard view** (both storage and YAML) referencing it — with 1-click links straight into HA's Automation Editor or exact Dashboard tab.
+  - Displays an automatic **Impact Warning** before removing a device if automations or dashboards depend on it.
 - **Troubleshoot & Repair Toolkit**
   - **Reconfigure Device** (re-push Zigbee bindings & reporting without losing HA entity IDs or automations).
   - **Remove & Auto-Re-Pair** (delete a dead/stuck device from ZHA or Z2M and immediately open a 120s pairing window).
@@ -130,6 +146,11 @@ flowchart LR
 - `GET /api/ha-summary` — Compact summary used by the Home Assistant integration
 - `GET /api/traffic` — Recent live Zigbee message stream with resolved hop paths
 - `GET /api/incidents` — Active & historical outage/failure records
+- `GET /api/devices/{ieee}/usage` — Discover HA automations, scripts, scenes, and dashboard views using a device
+- `POST /api/devices/{ieee}/control` — Execute safe allowlisted HA/Z2M controls (lights, switches, identify, selects, numbers)
+- `POST /api/devices/{ieee}/reconfigure` — Re-push Zigbee bindings & reporting
+- `POST /api/devices/{ieee}/remove` — Remove a device and optionally open Permit Join immediately
+- `POST /api/permit-join` — Open Zigbee pairing globally or via a specific router
 - `POST /api/devices/{ieee}/trace` — Fire an on-demand visual route trace pulse
 - `POST /api/simulate-outage` — Simulate router outages (`{"offline_ieees": [...]}`)
 - `POST /api/scan` — Trigger an active ZHA/Z2M topology scan
