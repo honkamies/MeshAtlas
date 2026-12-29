@@ -503,8 +503,11 @@ export const TopologyCanvas: React.FC<TopologyCanvasProps> = ({
       if (selectedDev && selectedDev.route_path.length >= 2) {
         const phase = (now % 1400) / 1400;
         for (let i = 0; i < selectedDev.route_path.length - 1; i++) {
-          const a = nodesRef.current.get(selectedDev.route_path[i]);
-          const b = nodesRef.current.get(selectedDev.route_path[i + 1]);
+          const aIeee = selectedDev.route_path[i];
+          const bIeee = selectedDev.route_path[i + 1];
+          if (!filteredSet.has(aIeee) || !filteredSet.has(bIeee)) continue;
+          const a = nodesRef.current.get(aIeee);
+          const b = nodesRef.current.get(bIeee);
           if (!a || !b) continue;
           const px = a.x + (b.x - a.x) * phase;
           const py = a.y + (b.y - a.y) * phase;
@@ -519,7 +522,7 @@ export const TopologyCanvas: React.FC<TopologyCanvasProps> = ({
         }
       }
 
-      // Draw Live Traffic Packet Pulses (comet + hop ripples)
+      // Draw Live Traffic Packet Pulses (comet + hop ripples) — only for visible nodes/links
       const alivePulses: ActivePulse[] = [];
       for (const pulse of pulsesRef.current) {
         const hops = pulse.path.length - 1;
@@ -530,8 +533,10 @@ export const TopologyCanvas: React.FC<TopologyCanvasProps> = ({
 
         const hopIdx = Math.min(hops - 1, Math.floor(elapsed / pulse.hopDurationMs));
         const hopT = Math.min(1, (elapsed - hopIdx * pulse.hopDurationMs) / pulse.hopDurationMs);
-        const fromN = nodesRef.current.get(pulse.path[hopIdx]);
-        const toN = nodesRef.current.get(pulse.path[hopIdx + 1]);
+        const fromIeee = pulse.path[hopIdx];
+        const toIeee = pulse.path[hopIdx + 1];
+        const fromN = filteredSet.has(fromIeee) ? nodesRef.current.get(fromIeee) : undefined;
+        const toN = filteredSet.has(toIeee) ? nodesRef.current.get(toIeee) : undefined;
 
         if (fromN && toN && elapsed <= totalDur) {
           const px = fromN.x + (toN.x - fromN.x) * hopT;
@@ -563,12 +568,18 @@ export const TopologyCanvas: React.FC<TopologyCanvasProps> = ({
           ctx.restore();
         }
 
-        // Expanding ripple on reached relay nodes
+        // Expanding ripple on reached relay nodes (only if node + an adjacent hop in this pulse are visible)
         for (let rIdx = 0; rIdx <= hopIdx + 1 && rIdx < pulse.path.length; rIdx++) {
+          const rIeee = pulse.path[rIdx];
+          if (!filteredSet.has(rIeee)) continue;
+          const hasVisibleNeighbor =
+            (rIdx > 0 && filteredSet.has(pulse.path[rIdx - 1])) ||
+            (rIdx < pulse.path.length - 1 && filteredSet.has(pulse.path[rIdx + 1]));
+          if (!hasVisibleNeighbor) continue;
           const arriveTime = rIdx * pulse.hopDurationMs;
           const since = elapsed - arriveTime;
           if (since >= 0 && since < 480) {
-            const rn = nodesRef.current.get(pulse.path[rIdx]);
+            const rn = nodesRef.current.get(rIeee);
             if (rn) {
               const p = since / 480;
               ctx.save();
