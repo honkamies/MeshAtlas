@@ -5,6 +5,28 @@
 ![License: MIT](https://img.shields.io/badge/License-MIT-cyan.svg)
 ![Home Assistant](https://img.shields.io/badge/Home%20Assistant-ZHA%20%26%20Z2M-41BDF5.svg)
 ![HACS Compatible](https://img.shields.io/badge/HACS-Custom%20Integration-orange.svg)
+[![Project Page](https://img.shields.io/badge/Website-GitHub%20Pages-22d3ee.svg)](https://honkamies.github.io/ZigbeeAtlas/)
+
+🌐 **Showcase & Docs:** [https://honkamies.github.io/ZigbeeAtlas/](https://honkamies.github.io/ZigbeeAtlas/)
+
+---
+
+## Screenshots
+
+### Interactive Mesh Topology Map
+![Zigbee Atlas Mesh Map](docs/screenshots/01-mesh-map.png)
+
+### Floorplan Studio (Custom Image Overlay + RF Signal Heatmap + Device Controls)
+![Zigbee Atlas Floorplan Studio](docs/screenshots/02-floorplan-studio.png)
+
+### Radial Hop Rings & What-If Router Outage Simulator
+![Zigbee Atlas Outage Simulator](docs/screenshots/03-radial-outage-sim.png)
+
+### Health, Failures, Quick Repair & 2.4 GHz RF Spectrum Analyzer
+![Zigbee Atlas Health & Failures](docs/screenshots/04-health-failures.png)
+
+### Live Hop-by-Hop Zigbee Message Flow
+![Zigbee Atlas Live Traffic](docs/screenshots/05-live-traffic.png)
 
 ---
 

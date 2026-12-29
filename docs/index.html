@@ -1,0 +1,361 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Zigbee Atlas — Live Zigbee Mesh Topology, Floorplan Studio & Failure Tracker</title>
+  <meta name="description" content="Interactive Zigbee mesh topology map, custom floorplan studio with RF heatmaps, live hop-by-hop message flow visualizer, device controls, and Home Assistant integration (ZHA & Zigbee2MQTT)." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #060a14;
+      --surface: #0c1324;
+      --card: rgba(15, 23, 42, 0.78);
+      --border: rgba(56, 189, 248, 0.2);
+      --cyan: #22d3ee;
+      --emerald: #10b981;
+      --violet: #a78bfa;
+      --amber: #f59e0b;
+      --rose: #f43f5e;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      background-image:
+        radial-gradient(circle at 18% 12%, rgba(34, 211, 238, 0.14), transparent 40%),
+        radial-gradient(circle at 82% 20%, rgba(167, 139, 250, 0.12), transparent 42%),
+        linear-gradient(rgba(30, 44, 74, 0.22) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(30, 44, 74, 0.22) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 40px 40px, 40px 40px;
+      line-height: 1.6;
+    }
+    a { color: var(--cyan); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .container { max-width: 1180px; margin: 0 auto; padding: 0 24px; }
+
+    /* Nav */
+    nav {
+      position: sticky; top: 0; z-index: 40;
+      backdrop-filter: blur(14px);
+      background: rgba(6, 10, 20, 0.82);
+      border-bottom: 1px solid rgba(30, 44, 74, 0.8);
+    }
+    .nav-inner {
+      display: flex; align-items: center; justify-content: space-between;
+      height: 64px; gap: 16px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; letter-spacing: 0.04em; color: #fff; }
+    .brand-dot {
+      width: 32px; height: 32px; border-radius: 10px;
+      background: linear-gradient(135deg, #22d3ee, #8b5cf6);
+      display: grid; place-items: center; font-family: 'JetBrains Mono', monospace;
+      color: #060a14; font-weight: 800; font-size: 16px;
+      box-shadow: 0 0 20px rgba(34, 211, 238, 0.35);
+    }
+    .nav-links { display: flex; align-items: center; gap: 22px; font-size: 14px; }
+    .nav-links a { color: var(--muted); font-weight: 500; }
+    .nav-links a:hover { color: #fff; text-decoration: none; }
+    .btn {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 10px 18px; border-radius: 12px; font-weight: 600; font-size: 14px;
+      border: 1px solid transparent; cursor: pointer; transition: all 0.2s;
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, #22d3ee, #38bdf8);
+      color: #060a14; box-shadow: 0 8px 28px rgba(34, 211, 238, 0.28);
+    }
+    .btn-primary:hover { filter: brightness(1.08); transform: translateY(-1px); text-decoration: none; }
+    .btn-ghost {
+      background: rgba(15, 23, 42, 0.85); color: #e2e8f0;
+      border-color: rgba(148, 163, 184, 0.28);
+    }
+    .btn-ghost:hover { border-color: var(--cyan); color: #fff; text-decoration: none; }
+
+    /* Hero */
+    .hero { padding: 72px 0 40px; text-align: center; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 6px 14px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      font-family: 'JetBrains Mono', monospace;
+      color: #67e8f9; background: rgba(34, 211, 238, 0.1);
+      border: 1px solid rgba(34, 211, 238, 0.35);
+    }
+    h1 {
+      margin: 20px auto 16px; max-width: 860px;
+      font-size: clamp(2.2rem, 5vw, 3.8rem); line-height: 1.08; font-weight: 800;
+      letter-spacing: -0.03em;
+      background: linear-gradient(135deg, #ffffff 30%, #67e8f9 70%, #c4b5fd 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .hero p {
+      margin: 0 auto 28px; max-width: 720px; font-size: 18px; color: var(--muted);
+    }
+    .hero-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+    .badges {
+      margin-top: 24px; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px;
+      font-size: 12px; color: #cbd5e1; font-family: 'JetBrains Mono', monospace;
+    }
+    .badge {
+      padding: 5px 11px; border-radius: 8px;
+      background: rgba(15, 23, 42, 0.8); border: 1px solid rgba(51, 65, 85, 0.8);
+    }
+
+    /* Showcase Gallery */
+    .showcase { padding: 36px 0 64px; }
+    .tabs {
+      display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-bottom: 18px;
+    }
+    .tab-btn {
+      padding: 9px 16px; border-radius: 10px; font-size: 13px; font-weight: 600;
+      background: rgba(15, 23, 42, 0.78); color: var(--muted);
+      border: 1px solid rgba(51, 65, 85, 0.8); cursor: pointer; transition: all 0.2s;
+    }
+    .tab-btn.active, .tab-btn:hover {
+      color: #e0f2fe; border-color: rgba(34, 211, 238, 0.6);
+      background: linear-gradient(135deg, rgba(34, 211, 238, 0.18), rgba(139, 92, 246, 0.18));
+    }
+    .shot-frame {
+      border-radius: 18px; overflow: hidden;
+      border: 1px solid rgba(56, 189, 248, 0.32);
+      background: #080d1a;
+      box-shadow: 0 24px 80px rgba(0, 0, 0, 0.65), 0 0 40px rgba(34, 211, 238, 0.12);
+    }
+    .shot-frame img { width: 100%; display: block; cursor: zoom-in; }
+    .shot-caption {
+      padding: 14px 20px; border-top: 1px solid rgba(30, 44, 74, 0.9);
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
+      font-size: 13px; color: var(--muted);
+    }
+    .shot-caption strong { color: #f8fafc; }
+
+    /* Features Grid */
+    section { padding: 56px 0; }
+    .section-title { text-align: center; margin-bottom: 36px; }
+    .section-title h2 { font-size: 32px; margin: 0 0 10px; letter-spacing: -0.02em; }
+    .section-title p { color: var(--muted); margin: 0 auto; max-width: 640px; }
+    .grid-3 {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px;
+    }
+    .card {
+      background: var(--card); backdrop-filter: blur(12px);
+      border: 1px solid rgba(51, 78, 128, 0.45); border-radius: 16px; padding: 24px;
+      transition: border-color 0.2s, transform 0.2s;
+    }
+    .card:hover { border-color: rgba(34, 211, 238, 0.55); transform: translateY(-2px); }
+    .card-icon {
+      width: 40px; height: 40px; border-radius: 12px; margin-bottom: 14px;
+      display: grid; place-items: center; font-size: 18px;
+      background: rgba(34, 211, 238, 0.14); border: 1px solid rgba(34, 211, 238, 0.3);
+    }
+    .card h3 { margin: 0 0 8px; font-size: 17px; }
+    .card p { margin: 0; font-size: 14px; color: var(--muted); }
+
+    /* Quickstart */
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 20px; }
+    pre {
+      margin: 12px 0 0; padding: 16px; border-radius: 12px;
+      background: #04070f; border: 1px solid rgba(51, 65, 85, 0.7);
+      overflow-x: auto; font-family: 'JetBrains Mono', monospace; font-size: 12.5px; color: #bae6fd;
+    }
+
+    /* Footer */
+    footer {
+      border-top: 1px solid rgba(30, 44, 74, 0.8); padding: 32px 0 48px;
+      text-align: center; font-size: 13px; color: var(--muted);
+    }
+
+    /* Lightbox */
+    .lightbox {
+      position: fixed; inset: 0; background: rgba(2, 6, 15, 0.92);
+      display: none; align-items: center; justify-content: center; z-index: 100; padding: 24px;
+      cursor: zoom-out;
+    }
+    .lightbox.open { display: flex; }
+    .lightbox img { max-width: 96vw; max-height: 92vh; border-radius: 12px; border: 1px solid rgba(34, 211, 238, 0.4); }
+  </style>
+</head>
+<body>
+  <nav>
+    <div class="container nav-inner">
+      <div class="brand">
+        <span class="brand-dot">Z</span>
+        <span>ZIGBEE ATLAS</span>
+      </div>
+      <div class="nav-links">
+        <a href="#screenshots">Screenshots</a>
+        <a href="#features">Features</a>
+        <a href="#install">Quick Start</a>
+        <a href="#ha">Home Assistant</a>
+        <a class="btn btn-ghost" href="https://github.com/honkamies/ZigbeeAtlas" target="_blank" rel="noreferrer">GitHub ↗</a>
+      </div>
+    </div>
+  </nav>
+
+  <header class="hero container">
+    <span class="pill">● v1.0.1 · ZHA + Zigbee2MQTT + Demo Mode · HACS Ready</span>
+    <h1>See Every Hop, Signal &amp; Failure Across Your Zigbee Mesh</h1>
+    <p>
+      An interactive Zigbee topology map, custom floorplan studio with RF coverage heatmaps,
+      real-time animated message flows, live device controls, and one-click repair tools —
+      built for Home Assistant.
+    </p>
+    <div class="hero-actions">
+      <a class="btn btn-primary" href="https://github.com/honkamies/ZigbeeAtlas" target="_blank" rel="noreferrer">Get Zigbee Atlas on GitHub</a>
+      <a class="btn btn-ghost" href="#install">Docker Quick Start</a>
+      <a class="btn btn-ghost" href="#screenshots">Explore Screenshots</a>
+    </div>
+    <div class="badges">
+      <span class="badge">Home Assistant ZHA</span>
+      <span class="badge">Zigbee2MQTT</span>
+      <span class="badge">Custom Floorplan Overlays</span>
+      <span class="badge">What-If Outage Simulator</span>
+      <span class="badge">MIT License</span>
+    </div>
+  </header>
+
+  <section id="screenshots" class="showcase container">
+    <div class="tabs" id="shotTabs">
+      <button class="tab-btn active" data-shot="0">Mesh Topology Map</button>
+      <button class="tab-btn" data-shot="1">Floorplan Studio + RF Heatmap</button>
+      <button class="tab-btn" data-shot="2">Radial &amp; Outage Simulator</button>
+      <button class="tab-btn" data-shot="3">Health, Failures &amp; RF Spectrum</button>
+      <button class="tab-btn" data-shot="4">Live Message Flow</button>
+    </div>
+    <div class="shot-frame">
+      <img id="shotImg" src="./screenshots/01-mesh-map.png" alt="Zigbee Atlas Screenshot" />
+      <div class="shot-caption">
+        <span id="shotDesc"><strong>Interactive Mesh Map:</strong> 60fps Force-directed topology with LQI-colored links, SPOF warnings, and animated hop-by-hop message comets.</span>
+        <span>Click image to zoom</span>
+      </div>
+    </div>
+  </section>
+
+  <section id="features" class="container">
+    <div class="section-title">
+      <h2>Everything You Wish Your Zigbee Map Could Do</h2>
+      <p>Designed from real-world smart home debugging to turn cryptic neighbor tables into clear visual diagnostics.</p>
+    </div>
+    <div class="grid-3">
+      <div class="card">
+        <div class="card-icon">🕸️</div>
+        <h3>3 Interactive Mesh Layouts</h3>
+        <p>Switch instantly between Force-Directed Mesh, Radial Hop Rings, and Hierarchical Tree layouts with pan/zoom, drag-to-pin, search, and filters for Routers, Offline, Weak LQI, and SPOFs.</p>
+      </div>
+      <div class="card">
+        <div class="card-icon">🗺️</div>
+        <h3>Floorplan Studio &amp; RF Heatmap</h3>
+        <p>Upload your own multi-floor house images (PNG, JPG, WebP, SVG), drag-and-drop devices into their rooms, overlay an RF signal coverage heatmap, and export crisp PNG snapshots.</p>
+      </div>
+      <div class="card">
+        <div class="card-icon">⚡</div>
+        <h3>Live Hop-by-Hop Message Flow</h3>
+        <p>Reconstructs real Zigbee routes from routing tables, parent-child trees, and LQI-weighted paths. Watch glowing packets travel from sensor → router → coordinator on both the graph and floorplan.</p>
+      </div>
+      <div class="card">
+        <div class="card-icon">🎛️</div>
+        <h3>Live Device Controls &amp; Identify</h3>
+        <p>Toggle lights (brightness + Kelvin color temp), switches (with safety guards on critical plugs), selects, and click Identify to blink a physical device in the room while mapping.</p>
+      </div>
+      <div class="card">
+        <div class="card-icon">🛠️</div>
+        <h3>Troubleshoot, Repair &amp; Outage Sim</h3>
+        <p>Reconfigure stale devices, Remove &amp; Auto-Re-Pair in one click, pair stubborn sensors via a specific router, check 2.4 GHz Wi-Fi overlap, and simulate taking any router offline.</p>
+      </div>
+      <div class="card">
+        <div class="card-icon">🏠</div>
+        <h3>Native Home Assistant Integration</h3>
+        <p>HACS-ready custom component with 100% UI Config Flow, automatic Zigbee Atlas sidebar panel, native health/offline/SPOF sensors, pairing button, and repair services.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="install" class="container">
+    <div class="section-title">
+      <h2>Up and Running in 60 Seconds</h2>
+      <p>Run alongside Home Assistant via Docker Compose, or test instantly with built-in Demo Mode.</p>
+    </div>
+    <div class="grid-2">
+      <div class="card">
+        <h3>1. Docker Compose (ZHA / Z2M / Demo)</h3>
+        <p>Clone, configure your <code>HA_URL</code> + Long-Lived Access Token (or <code>MQTT_HOST</code> for Z2M), and launch:</p>
+        <pre>git clone https://github.com/honkamies/ZigbeeAtlas.git
+cd ZigbeeAtlas
+cp .env.example .env
+# Edit .env (or set ZIGBEE_ATLAS_DEMO=true)
+docker compose up -d --build</pre>
+      </div>
+      <div class="card" id="ha">
+        <h3>2. Home Assistant Integration (HACS)</h3>
+        <p>Install the native integration for a sidebar panel, mesh health sensors, outage alerts, and repair shortcuts:</p>
+        <pre>1. HACS → Custom Repositories
+   https://github.com/honkamies/ZigbeeAtlas (Integration)
+2. Restart Home Assistant
+3. Settings → Devices &amp; Services → Add Integration
+   → Search "Zigbee Atlas" → Enter http://&lt;host&gt;:8095</pre>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="container">
+      Built for the Home Assistant community · <a href="https://github.com/honkamies/ZigbeeAtlas">github.com/honkamies/ZigbeeAtlas</a> · MIT License
+    </div>
+  </footer>
+
+  <div class="lightbox" id="lightbox" onclick="this.classList.remove('open')">
+    <img id="lightboxImg" src="" alt="Zoomed screenshot" />
+  </div>
+
+  <script>
+    const shots = [
+      {
+        src: './screenshots/01-mesh-map.png',
+        desc: '<strong>Interactive Mesh Map:</strong> 60fps Force-directed topology with LQI-colored links, SPOF warnings, and animated hop-by-hop message comets.'
+      },
+      {
+        src: './screenshots/02-floorplan-studio.png',
+        desc: '<strong>Floorplan Studio:</strong> Custom multi-floor image overlay with RF signal coverage heatmap, live animated room-to-room message pulses, and inline Device Controls.'
+      },
+      {
+        src: './screenshots/03-radial-outage-sim.png',
+        desc: '<strong>Radial Hop Rings &amp; What-If Outage Simulator:</strong> Test taking any router offline to instantly see which devices become orphaned vs automatically reroute.'
+      },
+      {
+        src: './screenshots/04-health-failures.png',
+        desc: '<strong>Health, Failures &amp; 2.4 GHz RF Spectrum:</strong> Overall mesh score, offline/missing devices with 1-click Reconfigure &amp; Remove/Re-Pair, SPOF routers, and Wi-Fi overlap analyzer.'
+      },
+      {
+        src: './screenshots/05-live-traffic.png',
+        desc: '<strong>Live Zigbee Traffic Stream:</strong> Real-time message log showing direction (uplink/downlink/event), summary, exact hop-by-hop path, and bottleneck LQI.'
+      }
+    ];
+    const img = document.getElementById('shotImg');
+    const desc = document.getElementById('shotDesc');
+    const lb = document.getElementById('lightbox');
+    const lbImg = document.getElementById('lightboxImg');
+
+    document.querySelectorAll('#shotTabs .tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#shotTabs .tab-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        const s = shots[Number(btn.dataset.shot)];
+        img.src = s.src;
+        desc.innerHTML = s.desc;
+      });
+    });
+
+    img.addEventListener('click', () => {
+      lbImg.src = img.src;
+      lb.classList.add('open');
+    });
+  </script>
+</body>
+</html>
