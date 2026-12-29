@@ -4,9 +4,9 @@
   "codeowners": ["@honkamies"],
   "config_flow": true,
   "dependencies": ["frontend"],
-  "documentation": "https://github.com/honkamies/ZigbeeAtlas",
+  "documentation": "https://github.com/honkamies/MeshAtlas",
   "iot_class": "local_polling",
-  "issue_tracker": "https://github.com/honkamies/ZigbeeAtlas/issues",
+  "issue_tracker": "https://github.com/honkamies/MeshAtlas/issues",
   "requirements": [],
   "version": "2.0.0"
 }

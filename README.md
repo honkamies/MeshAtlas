@@ -6,9 +6,9 @@
 ![Protocols](https://img.shields.io/badge/Protocols-Zigbee%20%7C%20Thread%20%7C%20Matter-2dd4bf.svg)
 ![Home Assistant](https://img.shields.io/badge/Home%20Assistant-ZHA%20%7C%20Z2M%20%7C%20OTBR%20%7C%20Matter-41BDF5.svg)
 ![HACS Compatible](https://img.shields.io/badge/HACS-Custom%20Integration-orange.svg)
-[![Project Page](https://img.shields.io/badge/Website-GitHub%20Pages-22d3ee.svg)](https://honkamies.github.io/ZigbeeAtlas/)
+[![Project Page](https://img.shields.io/badge/Website-GitHub%20Pages-22d3ee.svg)](https://honkamies.github.io/MeshAtlas/)
 
-🌐 **Project Page & Gallery:** [https://honkamies.github.io/ZigbeeAtlas/](https://honkamies.github.io/ZigbeeAtlas/)
+🌐 **Project Page & Gallery:** [https://honkamies.github.io/MeshAtlas/](https://honkamies.github.io/MeshAtlas/)
 
 ---
 
@@ -99,8 +99,8 @@ flowchart LR
 
 1. Clone this repository and create your `.env`:
    ```bash
-   git clone https://github.com/honkamies/ZigbeeAtlas.git
-   cd ZigbeeAtlas
+   git clone https://github.com/honkamies/MeshAtlas.git
+   cd MeshAtlas
    cp .env.example .env
    ```
 
