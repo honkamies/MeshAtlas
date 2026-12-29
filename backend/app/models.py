@@ -35,9 +35,10 @@ class ZigbeeDevice(BaseModel):
     ieee: str
     nwk: str = "0x0000"
     name: str
+    protocol: str = "zigbee"        # zigbee, thread, matter_wifi
     manufacturer: str = "Unknown"
     model: str = "Unknown"
-    device_type: str = "EndDevice"  # Coordinator, Router, EndDevice
+    device_type: str = "EndDevice"  # Coordinator, Router, EndDevice, BorderRouter, MatterHub
     power_source: str = "Unknown"   # Mains, Battery, Unknown
     available: bool = True
     is_missing: bool = False        # Previously seen, no longer reported or stale
@@ -51,6 +52,12 @@ class ZigbeeDevice(BaseModel):
     device_reg_id: Optional[str] = None
     quirk_applied: bool = False
     quirk_class: Optional[str] = None
+    # Matter / Thread extra metadata
+    ip_addresses: list[str] = Field(default_factory=list)
+    mac_address: Optional[str] = None
+    network_name: Optional[str] = None
+    matter_node_id: Optional[int] = None
+    fabrics: list[str] = Field(default_factory=list)
     neighbors: list[NeighborInfo] = Field(default_factory=list)
     routes: list[RouteEntry] = Field(default_factory=list)
     entities: list[DeviceEntity] = Field(default_factory=list)
@@ -69,11 +76,12 @@ class ZigbeeDevice(BaseModel):
 
 class MeshLink(BaseModel):
     id: str
-    source: str               # IEEE
-    target: str               # IEEE
+    source: str               # IEEE / node id
+    target: str               # IEEE / node id
+    protocol: str = "zigbee"  # zigbee, thread, matter_wifi
     lqi: int = 0
     reverse_lqi: Optional[int] = None
-    relationship: str = "Sibling"  # Parent-Child, Sibling, Route, Unknown
+    relationship: str = "Sibling"  # Parent-Child, Sibling, Route, ThreadMesh, MatterWiFi, Unknown
     is_active_route: bool = False
     is_weak: bool = False
     is_broken: bool = False
@@ -88,6 +96,13 @@ class NetworkInfo(BaseModel):
     channel: Optional[int] = None
     pan_id: Optional[str] = None
     extended_pan_id: Optional[str] = None
+    # Thread & Matter metadata
+    thread_channel: Optional[int] = None
+    thread_network_name: Optional[str] = None
+    thread_border_router_name: Optional[str] = None
+    thread_border_router_id: Optional[str] = None
+    matter_hub_id: Optional[str] = None
+    protocols_active: list[str] = Field(default_factory=lambda: ["zigbee"])
     ha_url: Optional[str] = None
     permit_join_until: Optional[str] = None
     permit_join_router: Optional[str] = None
@@ -103,6 +118,10 @@ class HealthSummary(BaseModel):
     coordinators: int = 0
     routers: int = 0
     end_devices: int = 0
+    zigbee_devices: int = 0
+    thread_devices: int = 0
+    matter_wifi_devices: int = 0
+    channel_conflict: bool = False
     total_links: int = 0
     weak_links: int = 0
     spof_routers: int = 0
@@ -125,6 +144,7 @@ class TopologySnapshot(BaseModel):
 class TrafficPacket(BaseModel):
     id: str
     timestamp: str
+    protocol: str = "zigbee"   # zigbee, thread, matter_wifi
     source_ieee: str
     source_name: str
     target_ieee: str

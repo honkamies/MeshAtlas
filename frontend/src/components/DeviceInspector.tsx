@@ -26,7 +26,7 @@ import {
   Zap,
   ZapOff,
 } from 'lucide-react';
-import { api, formatAge, lqiColor } from '../api';
+import { api, formatAge, lqiColor, protocolStyle } from '../api';
 import type { DeviceEntity, DeviceUsage, LqiSample, NetworkInfo, ZigbeeDevice } from '../types';
 
 interface DeviceInspectorProps {
@@ -281,6 +281,9 @@ export const DeviceInspector: React.FC<DeviceInspectorProps> = ({
             <h2 className="text-sm font-bold text-slate-100 truncate">{device.name}</h2>
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400">
+            <span className={`px-1.5 py-0.5 rounded border font-mono text-[10px] ${protocolStyle(device.protocol).badge}`}>
+              {protocolStyle(device.protocol).label}
+            </span>
             <span className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 font-medium">
               {device.device_type}
             </span>
@@ -854,36 +857,38 @@ export const DeviceInspector: React.FC<DeviceInspectorProps> = ({
         )}
 
         {/* Troubleshoot & Repair Toolbox */}
-        {device.device_type !== 'Coordinator' && !device.is_missing && (
+        {!['Coordinator', 'BorderRouter', 'MatterHub'].includes(device.device_type) && !device.is_missing && (
           <div className="rounded-xl bg-slate-900/90 border border-slate-700/80 p-3 space-y-2">
             <div className="text-xs font-semibold text-slate-200 flex items-center gap-1.5">
               <Wrench className="w-3.5 h-3.5 text-amber-400" />
               Troubleshoot & Repair
             </div>
 
-            <div className="grid grid-cols-2 gap-1.5">
-              <button
-                onClick={handleReconfigure}
-                disabled={repairBusy}
-                className="flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px] font-medium transition disabled:opacity-40"
-                title="Re-push Zigbee bindings & reporting without losing HA automations"
-              >
-                <RotateCcw className={`w-3.5 h-3.5 text-cyan-400 ${repairBusy ? 'animate-spin' : ''}`} />
-                Reconfigure
-              </button>
+            {(device.protocol || 'zigbee') === 'zigbee' && (
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  onClick={handleReconfigure}
+                  disabled={repairBusy}
+                  className="flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px] font-medium transition disabled:opacity-40"
+                  title="Re-push Zigbee bindings & reporting without losing HA automations"
+                >
+                  <RotateCcw className={`w-3.5 h-3.5 text-cyan-400 ${repairBusy ? 'animate-spin' : ''}`} />
+                  Reconfigure
+                </button>
 
-              <button
-                onClick={() => setShowRemoveModal(true)}
-                disabled={repairBusy}
-                className="flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-200 border border-rose-500/35 text-[11px] font-medium transition disabled:opacity-40"
-                title="Remove device from ZHA/Z2M and optionally open pairing to re-add it"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                Remove / Re-Pair
-              </button>
-            </div>
+                <button
+                  onClick={() => setShowRemoveModal(true)}
+                  disabled={repairBusy}
+                  className="flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-200 border border-rose-500/35 text-[11px] font-medium transition disabled:opacity-40"
+                  title="Remove device from ZHA/Z2M and optionally open pairing to re-add it"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Remove / Re-Pair
+                </button>
+              </div>
+            )}
 
-            {device.device_type === 'Router' && device.available && (
+            {(device.protocol || 'zigbee') === 'zigbee' && device.device_type === 'Router' && device.available && (
               <button
                 onClick={handlePairViaRouter}
                 disabled={repairBusy}
@@ -1079,8 +1084,43 @@ export const DeviceInspector: React.FC<DeviceInspectorProps> = ({
             <span className="col-span-2 text-slate-200 truncate">{device.manufacturer}</span>
             <span>Model</span>
             <span className="col-span-2 text-slate-200 font-mono truncate">{device.model}</span>
-            <span>IEEE</span>
-            <span className="col-span-2 text-slate-300 font-mono text-[10px]">{device.ieee}</span>
+            <span>IEEE / ID</span>
+            <span className="col-span-2 text-slate-300 font-mono text-[10px] truncate">{device.ieee}</span>
+            {device.mac_address && (
+              <>
+                <span>MAC</span>
+                <span className="col-span-2 text-slate-300 font-mono text-[10px]">{device.mac_address}</span>
+              </>
+            )}
+            {device.network_name && (
+              <>
+                <span>Network</span>
+                <span className="col-span-2 text-teal-300 font-mono text-[10px]">{device.network_name}</span>
+              </>
+            )}
+            {device.ip_addresses && device.ip_addresses.length > 0 && (
+              <>
+                <span>IP(s)</span>
+                <span className="col-span-2 text-fuchsia-200 font-mono text-[10px] break-all">
+                  {device.ip_addresses.join(', ')}
+                </span>
+              </>
+            )}
+            {device.fabrics && device.fabrics.length > 0 && (
+              <>
+                <span>Fabrics</span>
+                <span className="col-span-2 flex flex-wrap gap-1">
+                  {device.fabrics.map((f) => (
+                    <span
+                      key={f}
+                      className="px-1.5 py-0.5 rounded bg-fuchsia-500/15 border border-fuchsia-500/30 text-fuchsia-200 text-[10px]"
+                    >
+                      {f}
+                    </span>
+                  ))}
+                </span>
+              </>
+            )}
             {device.quirk_applied && (
               <>
                 <span>Quirk</span>

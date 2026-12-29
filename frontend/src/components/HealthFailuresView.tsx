@@ -13,7 +13,7 @@ import {
   Trash2,
   WifiOff,
 } from 'lucide-react';
-import { api, formatAge, formatDuration, lqiColor } from '../api';
+import { api, formatAge, formatDuration, lqiColor, protocolStyle } from '../api';
 import type { HealthSummary, IncidentRecord, MeshLink, NetworkInfo, ZigbeeDevice } from '../types';
 
 interface HealthFailuresViewProps {
@@ -149,11 +149,21 @@ export const HealthFailuresView: React.FC<HealthFailuresViewProps> = ({
                 : `${health.offline_devices + health.missing_devices} device(s) currently offline or missing.`}
             </p>
             <div className="flex flex-wrap gap-2 pt-1 font-mono text-[11px]">
-              <span className="text-emerald-300">{health.routers} Routers</span>
+              <span className="text-cyan-300">{health.zigbee_devices ?? health.total_devices} Zigbee</span>
+              {(health.thread_devices ?? 0) > 0 && (
+                <>
+                  <span className="text-slate-600">·</span>
+                  <span className="text-teal-300">{health.thread_devices} Thread</span>
+                </>
+              )}
+              {(health.matter_wifi_devices ?? 0) > 0 && (
+                <>
+                  <span className="text-slate-600">·</span>
+                  <span className="text-fuchsia-300">{health.matter_wifi_devices} Matter</span>
+                </>
+              )}
               <span className="text-slate-600">·</span>
-              <span className="text-violet-300">{health.end_devices} End</span>
-              <span className="text-slate-600">·</span>
-              <span className="text-cyan-300">Avg LQI {health.avg_lqi}</span>
+              <span className="text-emerald-300">Avg LQI {health.avg_lqi}</span>
             </div>
           </div>
         </div>
@@ -208,7 +218,7 @@ export const HealthFailuresView: React.FC<HealthFailuresViewProps> = ({
           <div className="flex items-center gap-2">
             <AlertOctagon className="w-4 h-4 text-rose-400" />
             <h3 className="text-sm font-bold text-slate-100">
-              Offline & Missing Zigbee Devices ({offlineOrMissing.length})
+              Offline &amp; Missing Devices ({offlineOrMissing.length})
             </h3>
           </div>
           <span className="text-[11px] text-slate-400">Click any device to inspect route & history</span>
@@ -241,7 +251,12 @@ export const HealthFailuresView: React.FC<HealthFailuresViewProps> = ({
                     className="hover:bg-slate-800/50 cursor-pointer transition"
                   >
                     <td className="px-4 py-3">
-                      <div className="font-semibold text-slate-100">{d.name}</div>
+                      <div className="font-semibold text-slate-100 flex items-center gap-2">
+                        <span>{d.name}</span>
+                        <span className={`px-1.5 py-0.2 rounded border text-[9px] font-mono ${protocolStyle(d.protocol).badge}`}>
+                          {protocolStyle(d.protocol).short}
+                        </span>
+                      </div>
                       <div className="text-[10px] font-mono text-slate-500">
                         {d.manufacturer} {d.model} · {d.ieee}
                       </div>
@@ -267,7 +282,7 @@ export const HealthFailuresView: React.FC<HealthFailuresViewProps> = ({
                       {d.diagnostic_hints[0] || 'Unreachable by coordinator'}
                     </td>
                     <td className="px-4 py-3 text-right whitespace-nowrap">
-                      {!d.is_missing && d.device_type !== 'Coordinator' && (
+                      {!d.is_missing && (d.protocol || 'zigbee') === 'zigbee' && d.device_type !== 'Coordinator' && (
                         <div className="inline-flex items-center gap-1.5">
                           <button
                             disabled={busyIeee === d.ieee}
@@ -298,19 +313,29 @@ export const HealthFailuresView: React.FC<HealthFailuresViewProps> = ({
         )}
       </section>
 
-      {/* 2.4 GHz Zigbee vs Wi-Fi Channel Overlap Analyzer */}
+      {/* 2.4 GHz Zigbee + Thread vs Wi-Fi Channel Overlap Analyzer */}
       {zbChannel && channelVerdict && (
         <section className="glass-panel rounded-2xl p-5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-sm font-bold text-slate-100">
               <Radio className="w-4 h-4 text-cyan-400" />
-              2.4 GHz RF Spectrum: Zigbee vs Wi-Fi Overlap
+              2.4 GHz RF Spectrum: Zigbee{network.thread_channel ? ' + Thread' : ''} vs Wi-Fi
             </div>
-            <span className={`text-xs font-semibold px-2.5 py-1 rounded-lg border ${channelVerdict.cls}`}>
-              {channelVerdict.label}
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              {health.channel_conflict && (
+                <span className="text-xs font-semibold px-2.5 py-1 rounded-lg border text-amber-200 bg-amber-500/20 border-amber-400/50">
+                  Zigbee &amp; Thread both on CH {zbChannel} — consider separating (e.g. CH 20/25)
+                </span>
+              )}
+              <span className={`text-xs font-semibold px-2.5 py-1 rounded-lg border ${channelVerdict.cls}`}>
+                {channelVerdict.label}
+              </span>
+            </div>
           </div>
-          <p className="text-xs text-slate-400">{channelVerdict.detail}</p>
+          <p className="text-xs text-slate-400">
+            {channelVerdict.detail}
+            {network.thread_channel ? ` Active Thread network "${network.thread_network_name || 'OTBR'}" is on Channel ${network.thread_channel}.` : ''}
+          </p>
           <div className="space-y-1.5 pt-1">
             {/* Wi-Fi 20MHz channels 1, 6, 11 visual track */}
             <div className="relative h-6 rounded-lg bg-slate-900/90 border border-slate-800 overflow-hidden text-[10px] font-mono">
@@ -333,24 +358,34 @@ export const HealthFailuresView: React.FC<HealthFailuresViewProps> = ({
                 Wi-Fi CH 11
               </div>
             </div>
-            {/* Zigbee channels 11..26 */}
+            {/* IEEE 802.15.4 channels 11..26 (Zigbee + Thread) */}
             <div className="grid grid-cols-8 sm:grid-cols-[repeat(16,minmax(0,1fr))] gap-1 text-[10px] font-mono">
               {Array.from({ length: 16 }, (_, i) => 11 + i).map((ch) => {
-                const active = ch === zbChannel;
+                const isZb = ch === zbChannel;
+                const isTh = ch === network.thread_channel;
                 const clean = [15, 20, 25, 26].includes(ch);
                 return (
                   <div
                     key={ch}
                     className={`py-1.5 rounded text-center border transition ${
-                      active
-                        ? 'bg-cyan-400 text-slate-950 font-bold border-cyan-300 shadow-[0_0_12px_rgba(34,211,238,0.6)]'
-                        : clean
-                          ? 'bg-emerald-500/10 text-emerald-300/80 border-emerald-500/25'
-                          : 'bg-slate-900/70 text-slate-500 border-slate-800'
+                      isZb && isTh
+                        ? 'bg-gradient-to-r from-cyan-400 to-teal-400 text-slate-950 font-bold border-amber-300 shadow-[0_0_14px_rgba(45,212,191,0.7)]'
+                        : isZb
+                          ? 'bg-cyan-400 text-slate-950 font-bold border-cyan-300 shadow-[0_0_12px_rgba(34,211,238,0.6)]'
+                          : isTh
+                            ? 'bg-teal-400 text-slate-950 font-bold border-teal-300 shadow-[0_0_12px_rgba(45,212,191,0.6)]'
+                            : clean
+                              ? 'bg-emerald-500/10 text-emerald-300/80 border-emerald-500/25'
+                              : 'bg-slate-900/70 text-slate-500 border-slate-800'
                     }`}
-                    title={`Zigbee Channel ${ch} (${2405 + (ch - 11) * 5} MHz)`}
+                    title={`802.15.4 Channel ${ch} (${2405 + (ch - 11) * 5} MHz)${isZb ? ' [Zigbee]' : ''}${isTh ? ' [Thread]' : ''}`}
                   >
-                    {ch}
+                    <div>{ch}</div>
+                    {(isZb || isTh) && (
+                      <div className="text-[8px] leading-none mt-0.5 font-extrabold">
+                        {isZb && isTh ? 'ZB+TH' : isZb ? 'ZB' : 'TH'}
+                      </div>
+                    )}
                   </div>
                 );
               })}

@@ -1,7 +1,7 @@
-name: Zigbee Atlas
-version: "1.1.0"
+name: MeshAtlas
+version: "2.0.0"
 slug: zigbee_atlas
-description: Interactive Zigbee Mesh Topology, Custom Floorplan Overlay, Live Message Flow & Failure Tracker
+description: Interactive Zigbee, Thread & Matter Mesh Topology, Floorplan Studio, Live Message Flow & Failure Tracker
 arch:
   - amd64
   - aarch64
@@ -11,7 +11,7 @@ init: false
 ingress: true
 ingress_port: 8095
 panel_icon: mdi:zigbee
-panel_title: Zigbee Atlas
+panel_title: MeshAtlas
 homeassistant_api: true
 ports:
   8095/tcp: 8095

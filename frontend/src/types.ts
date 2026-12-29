@@ -25,13 +25,17 @@ export interface DeviceEntity {
   attributes?: Record<string, any>;
 }
 
+export type ProtocolKind = 'zigbee' | 'thread' | 'matter_wifi';
+export type ProtocolFilter = 'all' | ProtocolKind;
+
 export interface ZigbeeDevice {
   ieee: string;
   nwk: string;
   name: string;
+  protocol: ProtocolKind | string;
   manufacturer: string;
   model: string;
-  device_type: 'Coordinator' | 'Router' | 'EndDevice' | string;
+  device_type: 'Coordinator' | 'Router' | 'EndDevice' | 'BorderRouter' | 'MatterHub' | string;
   power_source: string;
   available: boolean;
   is_missing: boolean;
@@ -45,6 +49,11 @@ export interface ZigbeeDevice {
   device_reg_id?: string | null;
   quirk_applied: boolean;
   quirk_class?: string | null;
+  ip_addresses?: string[];
+  mac_address?: string | null;
+  network_name?: string | null;
+  matter_node_id?: number | null;
+  fabrics?: string[];
   neighbors: NeighborInfo[];
   routes: RouteEntry[];
   entities: DeviceEntity[];
@@ -64,6 +73,7 @@ export interface MeshLink {
   id: string;
   source: string;
   target: string;
+  protocol?: ProtocolKind | string;
   lqi: number;
   reverse_lqi?: number | null;
   relationship: string;
@@ -81,6 +91,12 @@ export interface NetworkInfo {
   channel?: number | null;
   pan_id?: string | null;
   extended_pan_id?: string | null;
+  thread_channel?: number | null;
+  thread_network_name?: string | null;
+  thread_border_router_name?: string | null;
+  thread_border_router_id?: string | null;
+  matter_hub_id?: string | null;
+  protocols_active?: string[];
   ha_url?: string | null;
   permit_join_until?: string | null;
   permit_join_router?: string | null;
@@ -96,6 +112,10 @@ export interface HealthSummary {
   coordinators: number;
   routers: number;
   end_devices: number;
+  zigbee_devices?: number;
+  thread_devices?: number;
+  matter_wifi_devices?: number;
+  channel_conflict?: boolean;
   total_links: number;
   weak_links: number;
   spof_routers: number;
@@ -118,6 +138,7 @@ export interface TopologySnapshot {
 export interface TrafficPacket {
   id: string;
   timestamp: string;
+  protocol?: ProtocolKind | string;
   source_ieee: string;
   source_name: string;
   target_ieee: string;

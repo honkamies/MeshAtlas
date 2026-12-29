@@ -82,15 +82,24 @@ export const TopNav: React.FC<TopNavProps> = ({
           </div>
         </div>
         <div className="leading-tight hidden sm:block">
-          <div className="flex items-center gap-2">
-            <span className="font-bold text-sm tracking-wide text-slate-100">ZIGBEE ATLAS</span>
+          <div className="flex items-center gap-1.5 whitespace-nowrap">
+            <span className="font-bold text-sm tracking-wide text-slate-100">MESHATLAS</span>
             <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
-              {network.source.toUpperCase()}
-              {network.channel ? ` · CH ${network.channel}` : ''}
+              ZB{network.channel ? `·${network.channel}` : ''}
             </span>
+            {(network.thread_channel || (health.thread_devices ?? 0) > 0) && (
+              <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-teal-500/15 text-teal-300 border border-teal-400/35">
+                TH{network.thread_channel ? `·${network.thread_channel}` : ''}
+              </span>
+            )}
+            {(health.matter_wifi_devices ?? 0) > 0 && (
+              <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-fuchsia-500/15 text-fuchsia-300 border border-fuchsia-400/35">
+                MATTER
+              </span>
+            )}
           </div>
-          <div className="text-[11px] text-slate-400 truncate max-w-[210px]">
-            {network.coordinator_name || 'Connecting to coordinator...'}
+          <div className="text-[11px] text-slate-400 truncate max-w-[220px]">
+            {network.coordinator_name || 'Connecting to mesh hubs…'}
           </div>
         </div>
       </div>

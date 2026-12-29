@@ -155,6 +155,34 @@ export function lqiColor(lqi?: number | null): string {
   return '#f43f5e'; // rose
 }
 
+export function protocolStyle(protocol?: string) {
+  if (protocol === 'thread') {
+    return {
+      label: 'Thread',
+      short: 'THREAD',
+      color: '#2dd4bf',
+      fill: '#08332f',
+      badge: 'bg-teal-500/20 text-teal-200 border-teal-400/40',
+    };
+  }
+  if (protocol === 'matter_wifi') {
+    return {
+      label: 'Matter Wi-Fi',
+      short: 'MATTER',
+      color: '#e879f9',
+      fill: '#330c3a',
+      badge: 'bg-fuchsia-500/20 text-fuchsia-200 border-fuchsia-400/40',
+    };
+  }
+  return {
+    label: 'Zigbee',
+    short: 'ZIGBEE',
+    color: '#22d3ee',
+    fill: '#0e3a52',
+    badge: 'bg-cyan-500/15 text-cyan-200 border-cyan-500/35',
+  };
+}
+
 export function formatAge(seconds?: number | null): string {
   if (seconds === null || seconds === undefined) return 'Unknown';
   if (seconds < 60) return `${Math.round(seconds)}s ago`;

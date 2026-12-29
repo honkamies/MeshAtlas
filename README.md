@@ -1,9 +1,10 @@
-# Zigbee Atlas
+# MeshAtlas
 
-> **Interactive Zigbee Mesh Topology, Custom Floorplan Studio, Live Hop-by-Hop Message Flow Visualizer, Device Controls & Failure Tracker for Home Assistant (ZHA & Zigbee2MQTT).**
+> **Unified Zigbee, Thread & Matter Mesh Topology Map, Custom Floorplan Studio with RF Heatmaps, Live Hop-by-Hop Message Flow Visualizer, Device Controls & Failure Tracker for Home Assistant.**
 
 ![License: MIT](https://img.shields.io/badge/License-MIT-cyan.svg)
-![Home Assistant](https://img.shields.io/badge/Home%20Assistant-ZHA%20%26%20Z2M-41BDF5.svg)
+![Protocols](https://img.shields.io/badge/Protocols-Zigbee%20%7C%20Thread%20%7C%20Matter-2dd4bf.svg)
+![Home Assistant](https://img.shields.io/badge/Home%20Assistant-ZHA%20%7C%20Z2M%20%7C%20OTBR%20%7C%20Matter-41BDF5.svg)
 ![HACS Compatible](https://img.shields.io/badge/HACS-Custom%20Integration-orange.svg)
 [![Project Page](https://img.shields.io/badge/Website-GitHub%20Pages-22d3ee.svg)](https://honkamies.github.io/ZigbeeAtlas/)
 
@@ -13,14 +14,15 @@
 
 ## Introduction
 
-Managing a growing Zigbee smart home quickly gets opaque: devices silently drop off, battery sensors cling to weak routers on the other side of the house, and it's hard to tell *which* repeater a sensor relies on — or *which* Home Assistant automations and dashboards will break if you replace or remove a device.
+Modern smart homes rarely run a single wireless protocol anymore — you have **Zigbee** sensors and plugs, **Thread** Border Routers and Matter-over-Thread devices, plus **Matter over Wi-Fi** lights — all sharing the same rooms and 2.4 GHz RF spectrum.
 
-**Zigbee Atlas** turns your Zigbee mesh into a live, interactive command center built for Home Assistant (**ZHA** and **Zigbee2MQTT**):
+**MeshAtlas** *(formerly Zigbee Atlas)* unifies **Zigbee (ZHA & Zigbee2MQTT)**, **Thread (OpenThread Border Router)**, and **Matter** into one live, interactive command center for Home Assistant:
 
+- **Color- & shape-coded multi-protocol mesh:** Instantly distinguish **Zigbee** (Cyan/Emerald hexagons, squares & circles), **Thread** (Electric Teal octagons & dashed mesh links), and **Matter over Wi-Fi** (Vivid Fuchsia diamonds with Multi-Admin Fabrics display), with instant protocol filter pills across every view.
 - **See your real mesh — and your actual home:** Explore devices in Force, Radial Hop, or Hierarchy layouts, or upload your own multi-floor house floorplans with an **RF Signal Coverage Heatmap**.
-- **Watch messages travel live:** Glowing signal comets animate hop-by-hop from sensor → router → coordinator (and back on commands) in real time.
-- **Control, inspect & jump straight into Home Assistant:** Toggle lights/switches, blink physical devices with **Identify**, see every **HA automation, script, scene, and dashboard view** using a device (with 1-click deep-links), and repair or **Remove & Re-Pair** stubborn devices without hunting through menus.
-- **Catch problems before they cascade:** Track offline/missing devices, low batteries, weak links, 2.4 GHz Wi-Fi overlap, and **Single-Point-of-Failure (SPOF) routers** with a built-in **What-If Outage Simulator**.
+- **Watch messages travel live:** Glowing protocol-colored comets animate hop-by-hop across both the topology graph and your floorplan in real time.
+- **Control, inspect & jump straight into Home Assistant:** Toggle lights/switches, blink physical devices with **Identify**, inspect every **HA automation, script, scene, and dashboard view** using a device (with 1-click deep-links), and repair or **Remove & Re-Pair** stubborn Zigbee devices.
+- **Catch RF & mesh problems early:** Track offline/missing devices across all protocols, low batteries, weak links, **2.4 GHz Zigbee + Thread vs Wi-Fi channel coexistence**, and **Single-Point-of-Failure (SPOF) routers** with a built-in **What-If Outage Simulator**.
 
 ---
 

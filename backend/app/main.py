@@ -184,13 +184,20 @@ class AtlasState:
             return
         by_ieee = {d.ieee: d for d in self.snapshot.devices}
         dev = by_ieee.get(ieee)
-        coord_ieee = self.snapshot.network.coordinator_ieee
-        coord = by_ieee.get(coord_ieee)
-        if not dev or not coord:
+        if not dev:
+            return
+        # Route packet to the matching protocol's hub (Zigbee Coord / Thread BR / Matter Hub)
+        hub_ieee = self.snapshot.network.coordinator_ieee
+        if dev.protocol == "thread" and self.snapshot.network.thread_border_router_id:
+            hub_ieee = self.snapshot.network.thread_border_router_id
+        elif dev.protocol == "matter_wifi" and self.snapshot.network.matter_hub_id:
+            hub_ieee = self.snapshot.network.matter_hub_id
+        coord = by_ieee.get(hub_ieee)
+        if not coord:
             return
 
         direction = str(raw.get("direction") or "uplink")
-        # Path stored on device is device -> ... -> coordinator
+        # Path stored on device is device -> ... -> protocol hub
         base_path = list(dev.route_path) if dev.route_path else [dev.ieee, coord.ieee]
         if direction == "downlink":
             path = list(reversed(base_path))
@@ -210,6 +217,7 @@ class AtlasState:
         pkt = TrafficPacket(
             id=uuid.uuid4().hex[:12],
             timestamp=datetime.now(timezone.utc).isoformat(),
+            protocol=dev.protocol,
             source_ieee=src_ieee,
             source_name=src_name,
             target_ieee=tgt_ieee,
@@ -288,9 +296,9 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(
-    title="Zigbee Atlas",
+    title="MeshAtlas",
     version=__version__,
-    description="Interactive Zigbee Mesh Topology, Floorplan Overlay, Live Message Flow & Failure Tracker",
+    description="Interactive Zigbee, Thread & Matter Mesh Topology, Floorplan Overlay, Live Message Flow & Failure Tracker",
     lifespan=lifespan,
 )
 
@@ -326,6 +334,10 @@ async def api_ha_summary():
         "source": n.source,
         "connected": n.connected,
         "channel": n.channel,
+        "thread_channel": n.thread_channel,
+        "thread_network_name": n.thread_network_name,
+        "channel_conflict": h.channel_conflict,
+        "protocols_active": n.protocols_active,
         "coordinator_name": n.coordinator_name,
         "health_score": h.health_score,
         "mesh_healthy": h.offline_devices == 0 and h.missing_devices == 0 and h.health_score >= 80,
@@ -333,6 +345,9 @@ async def api_ha_summary():
         "online_devices": h.online_devices,
         "offline_devices": h.offline_devices,
         "missing_devices": h.missing_devices,
+        "zigbee_devices": h.zigbee_devices,
+        "thread_devices": h.thread_devices,
+        "matter_wifi_devices": h.matter_wifi_devices,
         "routers": h.routers,
         "end_devices": h.end_devices,
         "weak_links": h.weak_links,

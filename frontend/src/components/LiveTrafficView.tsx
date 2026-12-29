@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Activity, ArrowRight, Pause, Play, Search } from 'lucide-react';
-import { lqiColor } from '../api';
-import type { TrafficPacket } from '../types';
+import { lqiColor, protocolStyle } from '../api';
+import type { ProtocolFilter, TrafficPacket } from '../types';
 
 interface LiveTrafficViewProps {
   packets: TrafficPacket[];
@@ -13,6 +13,7 @@ export const LiveTrafficView: React.FC<LiveTrafficViewProps> = ({ packets, onIns
   const [frozenPackets, setFrozenPackets] = useState<TrafficPacket[]>([]);
   const [search, setSearch] = useState('');
   const [dirFilter, setDirFilter] = useState<string>('all');
+  const [protoFilter, setProtoFilter] = useState<ProtocolFilter>('all');
 
   const sourceList = paused ? frozenPackets : packets;
 
@@ -20,12 +21,13 @@ export const LiveTrafficView: React.FC<LiveTrafficViewProps> = ({ packets, onIns
     const q = search.trim().toLowerCase();
     return sourceList.filter((p) => {
       if (dirFilter !== 'all' && p.direction !== dirFilter) return false;
+      if (protoFilter !== 'all' && (p.protocol || 'zigbee') !== protoFilter) return false;
       if (!q) return true;
       return `${p.source_name} ${p.target_name} ${p.summary} ${p.path_names.join(' ')}`
         .toLowerCase()
         .includes(q);
     });
-  }, [sourceList, search, dirFilter]);
+  }, [sourceList, search, dirFilter, protoFilter]);
 
   const togglePause = () => {
     if (!paused) {
@@ -50,12 +52,25 @@ export const LiveTrafficView: React.FC<LiveTrafficViewProps> = ({ packets, onIns
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-2 text-sm font-bold text-slate-100">
             <Activity className="w-4 h-4 text-cyan-400" />
-            Live Zigbee Message Flow
+            Live Mesh Message Flow
           </div>
           <span className="text-xs font-mono text-slate-400">{filtered.length} messages</span>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1 bg-slate-900 p-1 rounded-lg border border-slate-800 text-[11px]">
+            {(['all', 'zigbee', 'thread', 'matter_wifi'] as ProtocolFilter[]).map((pf) => (
+              <button
+                key={pf}
+                onClick={() => setProtoFilter(pf)}
+                className={`px-2 py-0.5 rounded ${
+                  protoFilter === pf ? 'bg-cyan-500/25 text-cyan-200' : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                {pf === 'all' ? 'All' : pf === 'zigbee' ? 'Zigbee' : pf === 'thread' ? 'Thread' : 'Matter'}
+              </button>
+            ))}
+          </div>
           <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-800 w-56">
             <Search className="w-3.5 h-3.5 text-slate-500" />
             <input
@@ -107,6 +122,13 @@ export const LiveTrafficView: React.FC<LiveTrafficViewProps> = ({ packets, onIns
                 <div className="flex items-center gap-2">
                   <span className="font-mono text-[11px] text-slate-500">
                     {new Date(p.timestamp).toLocaleTimeString()}
+                  </span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded border text-[9px] font-mono uppercase ${
+                      protocolStyle(p.protocol).badge
+                    }`}
+                  >
+                    {protocolStyle(p.protocol).short}
                   </span>
                   <span
                     className={`px-1.5 py-0.5 rounded border text-[10px] font-semibold uppercase ${

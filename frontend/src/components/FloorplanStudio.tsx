@@ -13,8 +13,8 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { api, lqiColor, resolveUrl } from '../api';
-import type { FloorplanRecord, MeshLink, TrafficPacket, ZigbeeDevice } from '../types';
+import { api, lqiColor, protocolStyle, resolveUrl } from '../api';
+import type { FloorplanRecord, MeshLink, ProtocolFilter, TrafficPacket, ZigbeeDevice } from '../types';
 
 interface ActiveFloorPulse {
   id: string;
@@ -51,6 +51,7 @@ export const FloorplanStudio: React.FC<FloorplanStudioProps> = ({
   const [animateTraffic, setAnimateTraffic] = useState(true);
   const [bgBrightness, setBgBrightness] = useState(72);
   const [nodeScale, setNodeScale] = useState(1.0);
+  const [protocolFilter, setProtocolFilter] = useState<ProtocolFilter>('all');
   const [search, setSearch] = useState('');
   const [placingIeee, setPlacingIeee] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -356,18 +357,25 @@ export const FloorplanStudio: React.FC<FloorplanStudioProps> = ({
       }
       pulsesRef.current = alive;
 
-      // 5. Draw Placed Device Pins
+      // 5. Draw Placed Device Pins (protocol-coded: Zigbee Cyan, Thread Teal, Matter Wi-Fi Fuchsia)
       const wave = (Math.sin(now / 360) + 1) / 2;
       for (const [ieee] of Object.entries(localPlacements)) {
         const d = deviceMap.get(ieee);
         const pos = toPx(ieee);
         if (!d || !pos) continue;
+        if (protocolFilter !== 'all' && (d.protocol || 'zigbee') !== protocolFilter) continue;
 
+        const proto = d.protocol || 'zigbee';
+        const isThread = proto === 'thread';
+        const isMatterWifi = proto === 'matter_wifi';
         const isCoord = d.device_type === 'Coordinator';
+        const isBorderRouter = d.device_type === 'BorderRouter';
+        const isMatterHub = d.device_type === 'MatterHub';
+        const isHub = isCoord || isBorderRouter || isMatterHub;
         const isRouter = d.device_type === 'Router';
         const isOffline = !d.available || d.is_missing;
         const isSelected = d.ieee === selectedIeee;
-        const r = (isCoord ? 16 : isRouter ? 11.5 : 9) * nodeScale;
+        const r = (isHub ? 16 : isRouter ? 11.5 : 9.5) * nodeScale;
 
         ctx.save();
         if (isOffline) {
@@ -382,7 +390,7 @@ export const FloorplanStudio: React.FC<FloorplanStudioProps> = ({
           ctx.arc(pos.x, pos.y, r + 6, 0, Math.PI * 2);
           ctx.strokeStyle = '#67e8f9';
           ctx.lineWidth = 2.5;
-          ctx.shadowColor = '#22d3ee';
+          ctx.shadowColor = isThread ? '#2dd4bf' : isMatterWifi ? '#e879f9' : '#22d3ee';
           ctx.shadowBlur = 14;
           ctx.stroke();
           ctx.shadowBlur = 0;
@@ -390,15 +398,25 @@ export const FloorplanStudio: React.FC<FloorplanStudioProps> = ({
 
         const stroke = isOffline
           ? '#f43f5e'
-          : isCoord
-            ? '#22d3ee'
-            : isRouter
-              ? lqiColor(d.lqi)
-              : '#a78bfa';
+          : isThread
+            ? '#2dd4bf'
+            : isMatterWifi
+              ? '#e879f9'
+              : isCoord
+                ? '#22d3ee'
+                : isRouter
+                  ? lqiColor(d.lqi)
+                  : '#a78bfa';
 
-        ctx.fillStyle = isOffline ? '#4c0519' : '#091122';
+        ctx.fillStyle = isOffline
+          ? '#4c0519'
+          : isThread
+            ? '#062f2b'
+            : isMatterWifi
+              ? '#310b3a'
+              : '#091122';
         ctx.strokeStyle = stroke;
-        ctx.lineWidth = isCoord ? 3 : 2.2;
+        ctx.lineWidth = isHub ? 3 : 2.2;
         ctx.shadowColor = stroke;
         ctx.shadowBlur = 10;
 
@@ -412,6 +430,21 @@ export const FloorplanStudio: React.FC<FloorplanStudioProps> = ({
             else ctx.lineTo(vx, vy);
           }
           ctx.closePath();
+        } else if (isBorderRouter) {
+          for (let i = 0; i < 8; i++) {
+            const ang = (Math.PI / 4) * i - Math.PI / 8;
+            const vx = pos.x + Math.cos(ang) * r;
+            const vy = pos.y + Math.sin(ang) * r;
+            if (i === 0) ctx.moveTo(vx, vy);
+            else ctx.lineTo(vx, vy);
+          }
+          ctx.closePath();
+        } else if (isMatterHub || isMatterWifi) {
+          ctx.moveTo(pos.x, pos.y - r * 1.15);
+          ctx.lineTo(pos.x + r * 1.15, pos.y);
+          ctx.lineTo(pos.x, pos.y + r * 1.15);
+          ctx.lineTo(pos.x - r * 1.15, pos.y);
+          ctx.closePath();
         } else if (isRouter) {
           ctx.roundRect(pos.x - r, pos.y - r, r * 2, r * 2, 4);
         } else {
@@ -422,10 +455,25 @@ export const FloorplanStudio: React.FC<FloorplanStudioProps> = ({
         ctx.shadowBlur = 0;
 
         ctx.fillStyle = '#f8fafc';
-        ctx.font = `700 ${Math.round(9 * nodeScale)}px JetBrains Mono, monospace`;
+        ctx.font = `700 ${Math.round(8.5 * nodeScale)}px JetBrains Mono, monospace`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(isCoord ? 'Z' : isRouter ? 'R' : 'E', pos.x, pos.y + 0.5);
+        const glyph = isCoord
+          ? 'Z'
+          : isBorderRouter
+            ? 'TB'
+            : isMatterHub
+              ? 'M'
+              : isThread
+                ? isRouter
+                  ? 'TR'
+                  : 'TE'
+                : isMatterWifi
+                  ? 'MW'
+                  : isRouter
+                    ? 'R'
+                    : 'E';
+        ctx.fillText(glyph, pos.x, pos.y + 0.5);
 
         if (showLabels || isSelected) {
           const label = d.name.length > 20 ? d.name.slice(0, 19) + '…' : d.name;
@@ -461,6 +509,7 @@ export const FloorplanStudio: React.FC<FloorplanStudioProps> = ({
     showLabels,
     bgBrightness,
     nodeScale,
+    protocolFilter,
     deviceMap,
   ]);
 
@@ -711,8 +760,11 @@ export const FloorplanStudio: React.FC<FloorplanStudioProps> = ({
                   />
                   <div className="truncate">
                     <div className="font-medium truncate">{d.name}</div>
-                    <div className="text-[10px] text-slate-500 truncate">
-                      {d.area_name || d.device_type} · LQI {d.lqi ?? '—'}
+                    <div className="text-[10px] text-slate-500 truncate flex items-center gap-1">
+                      <span className={`px-1 rounded border text-[9px] font-mono ${protocolStyle(d.protocol).badge}`}>
+                        {protocolStyle(d.protocol).short}
+                      </span>
+                      <span>{d.area_name || d.device_type}</span>
                     </div>
                   </div>
                 </div>
@@ -825,6 +877,25 @@ export const FloorplanStudio: React.FC<FloorplanStudioProps> = ({
                   <Sparkles className="w-3.5 h-3.5" />
                   Live Flow
                 </button>
+
+                <span className="h-4 w-px bg-slate-700 mx-0.5" />
+                {(['all', 'zigbee', 'thread', 'matter_wifi'] as ProtocolFilter[]).map((pf) => (
+                  <button
+                    key={pf}
+                    onClick={() => setProtocolFilter(pf)}
+                    className={`px-2 py-1 rounded-lg text-[11px] font-medium transition ${
+                      protocolFilter === pf
+                        ? pf === 'thread'
+                          ? 'bg-teal-500/25 text-teal-200'
+                          : pf === 'matter_wifi'
+                            ? 'bg-fuchsia-500/25 text-fuchsia-200'
+                            : 'bg-cyan-500/20 text-cyan-200'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    {pf === 'all' ? 'All' : pf === 'zigbee' ? 'ZB' : pf === 'thread' ? 'Thread' : 'Matter'}
+                  </button>
+                ))}
               </div>
 
               <div className="glass-panel rounded-xl px-3 py-1.5 flex items-center gap-3 pointer-events-auto text-[11px] text-slate-300">

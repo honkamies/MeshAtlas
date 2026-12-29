@@ -659,6 +659,230 @@ class ZHAAdapter(BaseZigbeeAdapter):
         self._ieee_to_name = name_map
         self._coordinator_ieee = coord_ieee
 
+        # ---- Thread (OTBR) & Matter Multi-Protocol Discovery ----
+        protocols_active: list[str] = ["zigbee"] if devices else []
+        thread_channel: Optional[int] = None
+        thread_net_name: Optional[str] = None
+        thread_br_name: Optional[str] = None
+        thread_br_id: Optional[str] = None
+        matter_hub_id: Optional[str] = None
+
+        try:
+            otbr_info = await self._call("otbr/info", timeout=8.0) or {}
+        except Exception:
+            otbr_info = {}
+        try:
+            thread_ds = await self._call("thread/list_datasets", timeout=8.0) or {}
+        except Exception:
+            thread_ds = {}
+
+        # Identify preferred Thread dataset & Border Router
+        pref_ds = next(
+            (ds for ds in (thread_ds.get("datasets") or []) if ds.get("preferred")),
+            (thread_ds.get("datasets") or [None])[0],
+        )
+        if pref_ds:
+            thread_channel = pref_ds.get("channel")
+            thread_net_name = pref_ds.get("network_name")
+
+        if isinstance(otbr_info, dict) and otbr_info:
+            ext_addr, br_meta = next(iter(otbr_info.items()))
+            if isinstance(br_meta, dict):
+                thread_channel = br_meta.get("channel") or thread_channel
+            thread_br_id = f"thread:br:{str(ext_addr).lower()}"
+            thread_br_name = f"Thread Border Router ({thread_net_name or 'OTBR'})"
+            protocols_active.append("thread")
+            name_map[thread_br_id] = thread_br_name
+            devices.append(
+                ZigbeeDevice(
+                    ieee=thread_br_id,
+                    nwk="OTBR",
+                    name=thread_br_name,
+                    protocol="thread",
+                    manufacturer="OpenThread",
+                    model="Border Router (OTBR)",
+                    device_type="BorderRouter",
+                    power_source="Mains",
+                    available=True,
+                    lqi=255,
+                    rssi=0,
+                    network_name=thread_net_name,
+                    mac_address=str(ext_addr).lower(),
+                )
+            )
+
+        # Discover Matter devices (both Matter-over-Thread and Matter-over-Wi-Fi/Ethernet)
+        try:
+            cfg_entries = await self._call("config_entries/get", timeout=10.0) or []
+            matter_entry_ids = {
+                e["entry_id"] for e in cfg_entries if e.get("domain") == "matter"
+            }
+        except Exception:
+            matter_entry_ids = set()
+
+        if matter_entry_ids:
+            try:
+                dev_reg = await self._call("config/device_registry/list", timeout=12.0) or []
+                ent_reg = await self._call("config/entity_registry/list", timeout=12.0) or []
+            except Exception:
+                dev_reg, ent_reg = [], []
+
+            ents_by_dev: dict[str, list[dict[str, Any]]] = {}
+            for er in ent_reg:
+                did = er.get("device_id")
+                if did:
+                    ents_by_dev.setdefault(did, []).append(er)
+
+            matter_devs_raw = [
+                d for d in dev_reg if any(ce in matter_entry_ids for ce in d.get("config_entries") or [])
+            ]
+            has_matter_wifi = False
+
+            for md in matter_devs_raw:
+                dev_id = md.get("id")
+                if not dev_id:
+                    continue
+                try:
+                    diag = await self._call("matter/node_diagnostics", {"device_id": dev_id}, timeout=8.0) or {}
+                except Exception:
+                    diag = {}
+
+                net_type = str(diag.get("network_type") or "wifi").lower()
+                is_thread = net_type == "thread"
+                proto = "thread" if is_thread else "matter_wifi"
+                if proto not in protocols_active:
+                    protocols_active.append(proto)
+                if not is_thread:
+                    has_matter_wifi = True
+
+                node_id = diag.get("node_id")
+                mac = diag.get("mac_address")
+                uid = f"matter:{node_id or dev_id[:12]}"
+                m_name = (md.get("name_by_user") or md.get("name") or uid).strip()
+                raw_ntype = str(diag.get("node_type") or "end_device").lower()
+                dtype = "Router" if "router" in raw_ntype else "EndDevice"
+                avail = bool(diag.get("available", True))
+                area_id = md.get("area_id")
+                area_name = self._areas.get(area_id) if area_id else None
+
+                # Build entities + extract RSSI / battery if present
+                m_entities: list[DeviceEntity] = []
+                m_rssi: Optional[int] = None
+                m_batt: Optional[float] = None
+                for er in ents_by_dev.get(dev_id, []):
+                    eid = er.get("entity_id")
+                    if not eid or er.get("disabled_by"):
+                        continue
+                    entity_map[eid] = uid
+                    st = self._states.get(eid, {})
+                    attrs = st.get("attributes") or {}
+                    sval = st.get("state")
+                    dclass = attrs.get("device_class")
+                    unit = attrs.get("unit_of_measurement")
+                    dom = eid.split(".", 1)[0] if "." in eid else ""
+                    c_attrs = {
+                        k: attrs[k]
+                        for k in (
+                            "brightness",
+                            "color_temp_kelvin",
+                            "min_color_temp_kelvin",
+                            "max_color_temp_kelvin",
+                            "supported_color_modes",
+                            "options",
+                            "min",
+                            "max",
+                            "step",
+                            "event_type",
+                            "event_types",
+                        )
+                        if k in attrs and attrs[k] is not None
+                    }
+                    m_entities.append(
+                        DeviceEntity(
+                            entity_id=eid,
+                            name=er.get("name") or attrs.get("friendly_name") or eid,
+                            domain=dom,
+                            state=str(sval) if sval is not None else None,
+                            unit=unit,
+                            device_class=dclass,
+                            attributes=c_attrs,
+                        )
+                    )
+                    if sval not in (None, "unknown", "unavailable"):
+                        if dclass == "signal_strength" or "rssi" in eid.lower():
+                            try:
+                                m_rssi = int(float(sval))
+                            except ValueError:
+                                pass
+                        if dclass == "battery":
+                            try:
+                                m_batt = float(sval)
+                            except ValueError:
+                                pass
+
+                # Estimate comparable 0..255 LQI from RSSI (-95..-35 dBm)
+                est_lqi: Optional[int] = None
+                if m_rssi is not None:
+                    est_lqi = max(15, min(255, int(round((m_rssi + 95) / 60.0 * 255))))
+                elif avail:
+                    est_lqi = 190
+
+                fabrics = [
+                    str(f.get("vendor_name") or f.get("fabric_label") or f"Fabric #{f.get('fabric_index')}")
+                    for f in (diag.get("active_fabrics") or [])
+                    if isinstance(f, dict)
+                ]
+                ips = [str(ip) for ip in (diag.get("ip_adresses") or diag.get("ip_addresses") or [])]
+
+                name_map[uid] = m_name
+                devices.append(
+                    ZigbeeDevice(
+                        ieee=uid,
+                        nwk=f"M#{node_id}" if node_id is not None else "MATTER",
+                        name=m_name,
+                        protocol=proto,
+                        manufacturer=str(md.get("manufacturer") or "Unknown"),
+                        model=str(md.get("model") or "Matter Device"),
+                        device_type=dtype,
+                        power_source="Battery" if (m_batt is not None or "sleepy" in raw_ntype) else "Mains",
+                        available=avail,
+                        lqi=est_lqi,
+                        rssi=m_rssi,
+                        battery=m_batt,
+                        area_id=area_id,
+                        area_name=area_name,
+                        device_reg_id=dev_id,
+                        ip_addresses=ips,
+                        mac_address=str(mac).lower() if mac else None,
+                        network_name=diag.get("network_name") or (thread_net_name if is_thread else None),
+                        matter_node_id=node_id,
+                        fabrics=fabrics,
+                        entities=m_entities,
+                    )
+                )
+
+            if has_matter_wifi:
+                matter_hub_id = "matter:hub:server"
+                name_map[matter_hub_id] = "Matter Server (Wi-Fi Fabric)"
+                devices.append(
+                    ZigbeeDevice(
+                        ieee=matter_hub_id,
+                        nwk="FABRIC",
+                        name="Matter Server (Wi-Fi Fabric)",
+                        protocol="matter_wifi",
+                        manufacturer="Home Assistant",
+                        model="Matter Server",
+                        device_type="MatterHub",
+                        power_source="Mains",
+                        available=True,
+                        lqi=255,
+                        rssi=0,
+                    )
+                )
+
+        self._entity_to_ieee = entity_map
+        self._ieee_to_name = name_map
+
         net_info_raw = (raw_net.get("settings") or {}).get("network_info") or {}
         network = NetworkInfo(
             source="zha",
@@ -669,6 +893,12 @@ class ZHAAdapter(BaseZigbeeAdapter):
             channel=net_info_raw.get("channel"),
             pan_id=str(net_info_raw.get("pan_id")) if net_info_raw.get("pan_id") is not None else None,
             extended_pan_id=net_info_raw.get("extended_pan_id"),
+            thread_channel=thread_channel,
+            thread_network_name=thread_net_name,
+            thread_border_router_name=thread_br_name,
+            thread_border_router_id=thread_br_id,
+            matter_hub_id=matter_hub_id,
+            protocols_active=protocols_active or ["zigbee"],
             ha_url=self.ha_url,
             last_updated=datetime.now(timezone.utc).isoformat(),
         )

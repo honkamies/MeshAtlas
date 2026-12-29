@@ -221,6 +221,155 @@ class DemoAdapter(BaseZigbeeAdapter):
             RouteEntry(dest_nwk="0x2005", next_hop="0x1006", route_status="Active"),
             RouteEntry(dest_nwk="0x2006", next_hop="0x1006", route_status="Active"),
         ]
+
+        # ---- Thread (OTBR + Matter-over-Thread) Demo Nodes ----
+        t_br = "thread:br:5e3c02489a08827e"
+        t_r1 = "matter:11"
+        t_e1 = "matter:12"
+        t_e2 = "matter:13"
+        devs[t_br] = ZigbeeDevice(
+            ieee=t_br,
+            nwk="OTBR",
+            name="Thread Border Router (ZBT-1)",
+            protocol="thread",
+            manufacturer="Nabu Casa",
+            model="Connect ZBT-1 (OTBR)",
+            device_type="BorderRouter",
+            power_source="Mains",
+            available=True,
+            lqi=255,
+            rssi=0,
+            area_name="Utility Room",
+            network_name="ha-thread-demo",
+            mac_address="5e:3c:02:48:9a:08:82:7e",
+            last_seen=iso(0),
+        )
+        devs[t_r1] = ZigbeeDevice(
+            ieee=t_r1,
+            nwk="M#11",
+            name="Eve Energy Thread Plug",
+            protocol="thread",
+            manufacturer="Eve Systems",
+            model="Eve Energy (Matter/Thread)",
+            device_type="Router",
+            power_source="Mains",
+            available=True,
+            lqi=218,
+            rssi=-48,
+            area_name="Living Room",
+            network_name="ha-thread-demo",
+            matter_node_id=11,
+            fabrics=["Home Assistant", "Apple Home"],
+            last_seen=iso(1),
+            entities=[DeviceEntity(entity_id="switch.eve_energy_thread_plug", name="Eve Energy Plug", domain="switch", state="on")],
+        )
+        devs[t_e1] = ZigbeeDevice(
+            ieee=t_e1,
+            nwk="M#12",
+            name="Nanoleaf Essentials Matter Bulb",
+            protocol="thread",
+            manufacturer="Nanoleaf",
+            model="A19 Thread",
+            device_type="Router",
+            power_source="Mains",
+            available=True,
+            lqi=192,
+            rssi=-55,
+            area_name="Office",
+            network_name="ha-thread-demo",
+            matter_node_id=12,
+            fabrics=["Home Assistant", "Google LLC"],
+            last_seen=iso(2),
+            entities=[DeviceEntity(entity_id="light.nanoleaf_matter_bulb", name="Nanoleaf Bulb", domain="light", state="on", attributes={"brightness": 210, "color_temp_kelvin": 3200, "min_color_temp_kelvin": 2700, "max_color_temp_kelvin": 6500})],
+        )
+        devs[t_e2] = ZigbeeDevice(
+            ieee=t_e2,
+            nwk="M#13",
+            name="Aqara P2 Thread Door Sensor",
+            protocol="thread",
+            manufacturer="Aqara",
+            model="DW-S02D (Thread)",
+            device_type="EndDevice",
+            power_source="Battery",
+            available=True,
+            lqi=174,
+            rssi=-62,
+            battery=88.0,
+            area_name="Hallway",
+            network_name="ha-thread-demo",
+            matter_node_id=13,
+            fabrics=["Home Assistant"],
+            last_seen=iso(4),
+            entities=[DeviceEntity(entity_id="binary_sensor.aqara_p2_door", name="Back Door", domain="binary_sensor", state="off")],
+        )
+        link(t_br, t_r1, 218, "Child", "Parent")
+        link(t_br, t_e1, 192, "Child", "Parent")
+        link(t_r1, t_e1, 204)
+        link(t_r1, t_e2, 174, "Child", "Parent")
+
+        # ---- Matter-over-Wi-Fi Demo Nodes ----
+        m_hub = "matter:hub:server"
+        m_w1 = "matter:21"
+        m_w2 = "matter:22"
+        devs[m_hub] = ZigbeeDevice(
+            ieee=m_hub,
+            nwk="FABRIC",
+            name="Matter Server (Wi-Fi Fabric)",
+            protocol="matter_wifi",
+            manufacturer="Home Assistant",
+            model="Matter Server",
+            device_type="MatterHub",
+            power_source="Mains",
+            available=True,
+            lqi=255,
+            rssi=0,
+            area_name="Utility Room",
+            last_seen=iso(0),
+        )
+        devs[m_w1] = ZigbeeDevice(
+            ieee=m_w1,
+            nwk="M#21",
+            name="Kitchen Counter LED Strip",
+            protocol="matter_wifi",
+            manufacturer="Signify",
+            model="Philips Color Strip (Matter)",
+            device_type="EndDevice",
+            power_source="Mains",
+            available=True,
+            lqi=204,
+            rssi=-53,
+            area_name="Kitchen",
+            ip_addresses=["192.168.1.112"],
+            mac_address="98:77:d5:5f:71:6a",
+            network_name="HomeWiFi",
+            matter_node_id=21,
+            fabrics=["Home Assistant", "Google LLC"],
+            last_seen=iso(1),
+            entities=[DeviceEntity(entity_id="light.kitchen_counter_strip", name="Kitchen Counter Strip", domain="light", state="on", attributes={"brightness": 240})],
+        )
+        devs[m_w2] = ZigbeeDevice(
+            ieee=m_w2,
+            nwk="M#22",
+            name="Sauna Accent Strip",
+            protocol="matter_wifi",
+            manufacturer="Signify",
+            model="Philips Color Strip (Matter)",
+            device_type="EndDevice",
+            power_source="Mains",
+            available=False,
+            lqi=0,
+            rssi=None,
+            area_name="Sauna",
+            mac_address="98:77:d5:59:c2:62",
+            network_name="HomeWiFi",
+            matter_node_id=22,
+            fabrics=["Home Assistant"],
+            last_seen=iso(1440),
+            entities=[DeviceEntity(entity_id="light.sauna_accent_strip", name="Sauna Accent Strip", domain="light", state="unavailable")],
+        )
+        link(m_hub, m_w1, 204, "Child", "Parent")
+        link(m_hub, m_w2, 40, "Child", "Parent")
+
         return list(devs.values())
 
     async def _emit_topology(self) -> None:
@@ -231,16 +380,25 @@ class DemoAdapter(BaseZigbeeAdapter):
             connected=True,
             coordinator_name="Home Assistant Connect ZBT-2 (Demo)",
             coordinator_ieee="00:12:4b:00:00:00:00:01",
-            radio_type="EZSP (Demo)",
+            radio_type="EZSP + OTBR + Matter (Demo)",
             channel=15,
             pan_id="1A62",
             extended_pan_id="de:ad:be:ef:00:11:22:33",
+            thread_channel=25,
+            thread_network_name="ha-thread-demo",
+            thread_border_router_name="Thread Border Router (ZBT-1)",
+            thread_border_router_id="thread:br:5e3c02489a08827e",
+            matter_hub_id="matter:hub:server",
+            protocols_active=["zigbee", "thread", "matter_wifi"],
             last_updated=datetime.now(timezone.utc).isoformat(),
         )
         await self._on_topology(self._devices, net)
 
     async def _traffic_loop(self) -> None:
-        online = [d for d in self._devices if d.available and d.device_type != "Coordinator"]
+        online = [
+            d for d in self._devices
+            if d.available and d.device_type not in ("Coordinator", "BorderRouter", "MatterHub")
+        ]
         sample_msgs = [
             ("uplink", "state_changed", "temperature: 21.4 °C"),
             ("uplink", "state_changed", "power: 142.8 W"),

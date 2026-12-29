@@ -14,10 +14,11 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { lqiColor } from '../api';
+import { lqiColor, protocolStyle } from '../api';
 import type {
   MeshLink,
   OutageSimulationResult,
+  ProtocolFilter,
   TrafficPacket,
   ZigbeeDevice,
 } from '../types';
@@ -69,6 +70,7 @@ export const TopologyCanvas: React.FC<TopologyCanvasProps> = ({
 
   const [layout, setLayout] = useState<LayoutMode>('force');
   const [filter, setFilter] = useState<FilterMode>('all');
+  const [protocolFilter, setProtocolFilter] = useState<ProtocolFilter>('all');
   const [search, setSearch] = useState('');
   const [showLabels, setShowLabels] = useState(true);
   const [showLqiBadges, setShowLqiBadges] = useState(false);
@@ -103,19 +105,21 @@ export const TopologyCanvas: React.FC<TopologyCanvasProps> = ({
     const q = search.trim().toLowerCase();
     const s = new Set<string>();
     for (const d of devices) {
+      if (protocolFilter !== 'all' && (d.protocol || 'zigbee') !== protocolFilter) continue;
       if (q) {
-        const hay = `${d.name} ${d.ieee} ${d.manufacturer} ${d.model} ${d.area_name || ''}`.toLowerCase();
+        const hay = `${d.name} ${d.ieee} ${d.manufacturer} ${d.model} ${d.area_name || ''} ${d.protocol || 'zigbee'}`.toLowerCase();
         if (!hay.includes(q)) continue;
       }
-      if (filter === 'routers' && d.device_type !== 'Router' && d.device_type !== 'Coordinator') continue;
-      if (filter === 'end' && d.device_type !== 'EndDevice' && d.device_type !== 'Coordinator') continue;
+      const isHub = d.device_type === 'Coordinator' || d.device_type === 'BorderRouter' || d.device_type === 'MatterHub';
+      if (filter === 'routers' && d.device_type !== 'Router' && !isHub) continue;
+      if (filter === 'end' && d.device_type !== 'EndDevice' && !isHub) continue;
       if (filter === 'offline' && d.available && !d.is_missing) continue;
       if (filter === 'weak' && !(d.lqi !== null && d.lqi !== undefined && d.lqi > 0 && d.lqi < 90)) continue;
-      if (filter === 'spof' && !d.is_spof && d.device_type !== 'Coordinator') continue;
+      if (filter === 'spof' && !d.is_spof && !isHub) continue;
       s.add(d.ieee);
     }
     return s;
-  }, [devices, search, filter]);
+  }, [devices, search, filter, protocolFilter]);
 
   const simulatedSet = useMemo(() => new Set(simulatedOffline), [simulatedOffline]);
   const orphanedSet = useMemo(
@@ -130,17 +134,21 @@ export const TopologyCanvas: React.FC<TopologyCanvasProps> = ({
     return m;
   }, [simulationResult]);
 
-  // Spawn glowing animated packet whenever a live Zigbee packet arrives
+  // Spawn glowing animated packet whenever a live mesh packet arrives
   useEffect(() => {
     if (!latestPacket || !animateTraffic || latestPacket.path.length < 2) return;
     const color =
-      latestPacket.direction === 'downlink'
-        ? '#c084fc'
-        : latestPacket.direction === 'event'
-          ? '#fbbf24'
-          : latestPacket.direction === 'failure'
-            ? '#fb7185'
-            : '#22d3ee';
+      latestPacket.direction === 'failure'
+        ? '#fb7185'
+        : latestPacket.protocol === 'thread'
+          ? '#2dd4bf'
+          : latestPacket.protocol === 'matter_wifi'
+            ? '#e879f9'
+            : latestPacket.direction === 'downlink'
+              ? '#c084fc'
+              : latestPacket.direction === 'event'
+                ? '#fbbf24'
+                : '#22d3ee';
     pulsesRef.current.push({
       id: latestPacket.id,
       path: latestPacket.path,
@@ -209,19 +217,25 @@ export const TopologyCanvas: React.FC<TopologyCanvasProps> = ({
       return;
     }
 
-    // Force layout: preserve existing coordinates unless resetAll
+    // Force layout: preserve existing coordinates unless resetAll (position Thread & Matter hubs neatly beside Zigbee)
     devices.forEach((d, idx) => {
       if (!resetAll && map.has(d.ieee)) return;
       if (d.device_type === 'Coordinator') {
         map.set(d.ieee, { ieee: d.ieee, x: 0, y: 0, vx: 0, vy: 0, pinned: true });
+      } else if (d.device_type === 'BorderRouter') {
+        map.set(d.ieee, { ieee: d.ieee, x: 420, y: -150, vx: 0, vy: 0, pinned: true });
+      } else if (d.device_type === 'MatterHub') {
+        map.set(d.ieee, { ieee: d.ieee, x: 420, y: 170, vx: 0, vy: 0, pinned: true });
       } else {
-        const ring = d.device_type === 'Router' ? 190 : 340;
+        const cx = d.protocol === 'thread' ? 420 : d.protocol === 'matter_wifi' ? 420 : 0;
+        const cy = d.protocol === 'thread' ? -150 : d.protocol === 'matter_wifi' ? 170 : 0;
+        const ring = d.protocol !== 'zigbee' ? 130 : d.device_type === 'Router' ? 190 : 340;
         const angle = (idx / Math.max(1, devices.length)) * Math.PI * 2;
-        const jitter = ((idx * 37) % 70) - 35;
+        const jitter = ((idx * 37) % 60) - 30;
         map.set(d.ieee, {
           ieee: d.ieee,
-          x: Math.cos(angle) * (ring + jitter),
-          y: Math.sin(angle) * (ring + jitter),
+          x: cx + Math.cos(angle) * (ring + jitter),
+          y: cy + Math.sin(angle) * (ring + jitter),
           vx: 0,
           vy: 0,
         });
@@ -468,11 +482,18 @@ export const TopologyCanvas: React.FC<TopologyCanvasProps> = ({
           ctx.shadowColor = '#fbbf24';
           ctx.shadowBlur = 10;
         } else {
-          const base = lqiColor(lk.lqi);
+          const base =
+            lk.protocol === 'thread'
+              ? '#2dd4bf'
+              : lk.protocol === 'matter_wifi'
+                ? '#e879f9'
+                : lqiColor(lk.lqi);
           ctx.strokeStyle = base;
-          ctx.globalAlpha = dimmed ? 0.1 : lk.is_active_route ? 0.62 : 0.25;
+          ctx.globalAlpha = dimmed ? 0.1 : lk.protocol !== 'zigbee' ? 0.72 : lk.is_active_route ? 0.62 : 0.25;
           ctx.lineWidth = lk.is_active_route ? 2.0 : Math.max(0.8, (lk.lqi / 255) * 1.8);
-          if (lk.is_weak) ctx.setLineDash([4, 4]);
+          if (lk.protocol === 'thread') ctx.setLineDash([7, 3]);
+          else if (lk.protocol === 'matter_wifi') ctx.setLineDash([2, 4]);
+          else if (lk.is_weak) ctx.setLineDash([4, 4]);
         }
         ctx.stroke();
 
@@ -603,7 +624,13 @@ export const TopologyCanvas: React.FC<TopologyCanvasProps> = ({
         const n = nodesRef.current.get(d.ieee);
         if (!n) continue;
 
+        const proto = d.protocol || 'zigbee';
+        const isThread = proto === 'thread';
+        const isMatterWifi = proto === 'matter_wifi';
         const isCoord = d.device_type === 'Coordinator';
+        const isBorderRouter = d.device_type === 'BorderRouter';
+        const isMatterHub = d.device_type === 'MatterHub';
+        const isHub = isCoord || isBorderRouter || isMatterHub;
         const isRouter = d.device_type === 'Router';
         const isSimDown = simulatedSet.has(d.ieee);
         const isOrphaned = orphanedSet.has(d.ieee);
@@ -613,16 +640,20 @@ export const TopologyCanvas: React.FC<TopologyCanvasProps> = ({
         const inRoute = routeNodeSet.has(d.ieee);
         const dimmed = selectedIeee && !isSelected && !inRoute;
 
-        const radius = isCoord ? 20 : isRouter ? 13.5 : 10;
+        const radius = isHub ? 20 : isRouter ? 13.5 : 10.5;
 
         ctx.save();
         if (dimmed) ctx.globalAlpha = 0.28;
 
         // Warning / beacon aura
-        if (isCoord) {
+        if (isHub) {
           ctx.beginPath();
           ctx.arc(n.x, n.y, radius + 8 + pulseWave * 7, 0, Math.PI * 2);
-          ctx.strokeStyle = `rgba(34, 211, 238, ${0.22 + pulseWave * 0.25})`;
+          ctx.strokeStyle = isBorderRouter
+            ? `rgba(45, 212, 191, ${0.28 + pulseWave * 0.3})`
+            : isMatterHub
+              ? `rgba(232, 121, 249, ${0.25 + pulseWave * 0.28})`
+              : `rgba(34, 211, 238, ${0.22 + pulseWave * 0.25})`;
           ctx.lineWidth = 2;
           ctx.stroke();
         } else if (isOffline || isOrphaned) {
@@ -647,35 +678,46 @@ export const TopologyCanvas: React.FC<TopologyCanvasProps> = ({
           ctx.arc(n.x, n.y, radius + 6, 0, Math.PI * 2);
           ctx.strokeStyle = isSelected ? '#67e8f9' : '#e2e8f0';
           ctx.lineWidth = 2.4;
-          ctx.shadowColor = '#22d3ee';
+          ctx.shadowColor = isThread ? '#2dd4bf' : isMatterWifi ? '#e879f9' : '#22d3ee';
           ctx.shadowBlur = 14;
           ctx.stroke();
           ctx.shadowBlur = 0;
         }
 
-        // Node shape: Hexagon for Coordinator, Diamond/Rounded square for Router, Circle for EndDevice
+        // Distinct protocol shapes & fills:
+        // Zigbee: Hexagon Coord, Rounded-Sq Router, Circle End (Cyan/Emerald/Violet)
+        // Thread: Octagon BorderRouter, Octagon/Rounded Router & End (Electric Teal)
+        // Matter Wi-Fi: Diamond Hub & Diamond Devices (Vivid Fuchsia)
         const fill = isOffline
           ? '#3b0d1b'
           : isOrphaned
             ? '#4c0519'
-            : isCoord
-              ? '#0e3a52'
-              : isRouter
-                ? '#0f2d38'
-                : '#171d3a';
+            : isThread
+              ? '#062f2b'
+              : isMatterWifi
+                ? '#310b3a'
+                : isCoord
+                  ? '#0e3a52'
+                  : isRouter
+                    ? '#0f2d38'
+                    : '#171d3a';
         const stroke = isOffline || isOrphaned
           ? '#f43f5e'
-          : isCoord
-            ? '#22d3ee'
-            : isRouter
-              ? lqiColor(d.lqi)
-              : '#a78bfa';
+          : isThread
+            ? '#2dd4bf'
+            : isMatterWifi
+              ? '#e879f9'
+              : isCoord
+                ? '#22d3ee'
+                : isRouter
+                  ? lqiColor(d.lqi)
+                  : '#a78bfa';
 
         ctx.fillStyle = fill;
         ctx.strokeStyle = stroke;
-        ctx.lineWidth = isCoord ? 3 : isRouter ? 2.2 : 1.8;
+        ctx.lineWidth = isHub ? 3 : isRouter ? 2.2 : 2;
         ctx.shadowColor = stroke;
-        ctx.shadowBlur = isCoord ? 18 : isSelected ? 14 : 6;
+        ctx.shadowBlur = isHub ? 18 : isSelected ? 14 : 7;
 
         ctx.beginPath();
         if (isCoord) {
@@ -686,6 +728,23 @@ export const TopologyCanvas: React.FC<TopologyCanvasProps> = ({
             if (i === 0) ctx.moveTo(vx, vy);
             else ctx.lineTo(vx, vy);
           }
+          ctx.closePath();
+        } else if (isBorderRouter) {
+          // Octagon for Thread Border Router
+          for (let i = 0; i < 8; i++) {
+            const ang = (Math.PI / 4) * i - Math.PI / 8;
+            const vx = n.x + Math.cos(ang) * radius;
+            const vy = n.y + Math.sin(ang) * radius;
+            if (i === 0) ctx.moveTo(vx, vy);
+            else ctx.lineTo(vx, vy);
+          }
+          ctx.closePath();
+        } else if (isMatterHub || isMatterWifi) {
+          // Diamond for Matter over Wi-Fi
+          ctx.moveTo(n.x, n.y - radius * 1.15);
+          ctx.lineTo(n.x + radius * 1.15, n.y);
+          ctx.lineTo(n.x, n.y + radius * 1.15);
+          ctx.lineTo(n.x - radius * 1.15, n.y);
           ctx.closePath();
         } else if (isRouter) {
           ctx.roundRect(n.x - radius, n.y - radius, radius * 2, radius * 2, 5);
@@ -698,22 +757,45 @@ export const TopologyCanvas: React.FC<TopologyCanvasProps> = ({
 
         // Inner glyph
         ctx.fillStyle = isOffline ? '#fda4af' : '#f8fafc';
-        ctx.font = `700 ${isCoord ? 11 : 9}px JetBrains Mono, monospace`;
+        ctx.font = `700 ${isHub ? 10.5 : 8.5}px JetBrains Mono, monospace`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(isCoord ? 'Z' : isRouter ? 'R' : 'E', n.x, n.y + 0.5);
+        const glyph = isCoord
+          ? 'Z'
+          : isBorderRouter
+            ? 'TB'
+            : isMatterHub
+              ? 'M'
+              : isThread
+                ? isRouter
+                  ? 'TR'
+                  : 'TE'
+                : isMatterWifi
+                  ? 'MW'
+                  : isRouter
+                    ? 'R'
+                    : 'E';
+        ctx.fillText(glyph, n.x, n.y + 0.5);
 
         // Label
-        if (showLabels || isSelected || isHovered || isCoord) {
+        if (showLabels || isSelected || isHovered || isHub) {
           const label = d.name.length > 22 ? d.name.slice(0, 21) + '…' : d.name;
-          ctx.font = `${isCoord || isSelected ? '600' : '500'} 10.5px Inter, sans-serif`;
+          ctx.font = `${isHub || isSelected ? '600' : '500'} 10.5px Inter, sans-serif`;
           const tw = ctx.measureText(label).width;
-          const ly = n.y + radius + 11;
-          ctx.fillStyle = 'rgba(6, 10, 20, 0.78)';
+          const ly = n.y + radius + 12;
+          ctx.fillStyle = 'rgba(6, 10, 20, 0.8)';
           ctx.beginPath();
           ctx.roundRect(n.x - tw / 2 - 5, ly - 7, tw + 10, 15, 4);
           ctx.fill();
-          ctx.fillStyle = isOffline ? '#fda4af' : isCoord ? '#67e8f9' : '#e2e8f0';
+          ctx.fillStyle = isOffline
+            ? '#fda4af'
+            : isBorderRouter || isThread
+              ? '#5eead4'
+              : isMatterHub || isMatterWifi
+                ? '#f0abfc'
+                : isCoord
+                  ? '#67e8f9'
+                  : '#e2e8f0';
           ctx.fillText(label, n.x, ly + 0.5);
         }
 
@@ -874,6 +956,28 @@ export const TopologyCanvas: React.FC<TopologyCanvasProps> = ({
           ))}
         </div>
 
+        {/* Protocol Filter Pills */}
+        <div className="glass-panel rounded-xl p-1 flex items-center gap-1">
+          {(
+            [
+              ['all', 'All Protocols', 'bg-slate-700/80 text-white border-slate-600'],
+              ['zigbee', 'Zigbee', 'bg-cyan-500/20 text-cyan-200 border-cyan-500/40'],
+              ['thread', 'Thread', 'bg-teal-500/20 text-teal-200 border-teal-400/40'],
+              ['matter_wifi', 'Matter Wi-Fi', 'bg-fuchsia-500/20 text-fuchsia-200 border-fuchsia-400/40'],
+            ] as Array<[ProtocolFilter, string, string]>
+          ).map(([id, label, activeCls]) => (
+            <button
+              key={id}
+              onClick={() => setProtocolFilter(id)}
+              className={`px-2 py-1 rounded-lg text-[11px] font-medium border transition ${
+                protocolFilter === id ? activeCls : 'border-transparent text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
         {/* Filter Chips */}
         <div className="glass-panel rounded-xl p-1 flex items-center gap-1">
           <Filter className="w-3.5 h-3.5 text-slate-400 ml-1.5 mr-0.5" />
@@ -976,32 +1080,26 @@ export const TopologyCanvas: React.FC<TopologyCanvasProps> = ({
       )}
 
       {/* Bottom-Left Legend */}
-      <div className="absolute bottom-3 left-3 glass-panel rounded-xl px-3 py-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-300 z-10">
+      <div className="absolute bottom-3 left-3 glass-panel rounded-xl px-3 py-2 flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[11px] text-slate-300 z-10">
         <span className="flex items-center gap-1.5">
           <span className="w-3 h-3 rounded-sm bg-cyan-500/30 border-2 border-cyan-400 inline-block" />
-          Coordinator
+          Zigbee
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="w-2.5 h-2.5 rounded-[3px] bg-emerald-500/30 border-2 border-emerald-400 inline-block" />
-          Router
+          <span className="w-3 h-3 rounded-full bg-teal-500/30 border-2 border-teal-400 inline-block" />
+          Thread
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="w-2.5 h-2.5 rounded-full bg-violet-500/30 border-2 border-violet-400 inline-block" />
-          End Device
+          <span className="w-2.5 h-2.5 rotate-45 bg-fuchsia-500/30 border-2 border-fuchsia-400 inline-block" />
+          Matter Wi-Fi
         </span>
         <span className="flex items-center gap-1.5">
           <span className="w-2.5 h-2.5 rounded-full bg-rose-500/40 border border-rose-400 inline-block" />
-          Offline / Missing
+          Offline
         </span>
         <span className="flex items-center gap-1.5">
           <span className="w-2.5 h-2.5 rounded-full border-2 border-amber-400 inline-block" />
-          SPOF Router
-        </span>
-        <span className="hidden md:inline text-slate-500">|</span>
-        <span className="hidden md:flex items-center gap-1.5">
-          <span className="w-4 h-0.5 bg-cyan-400 inline-block shadow-[0_0_6px_#22d3ee]" /> Uplink
-          <span className="w-4 h-0.5 bg-purple-400 inline-block ml-1" /> Command
-          <span className="w-4 h-0.5 bg-amber-400 inline-block ml-1" /> Event
+          SPOF
         </span>
       </div>
 
@@ -1053,8 +1151,11 @@ export const TopologyCanvas: React.FC<TopologyCanvasProps> = ({
               {hoveredDev.available ? 'ONLINE' : hoveredDev.is_missing ? 'MISSING' : 'OFFLINE'}
             </span>
           </div>
-          <div className="text-[11px] text-slate-400 mt-0.5">
-            {hoveredDev.device_type} · {hoveredDev.manufacturer} {hoveredDev.model}
+          <div className="text-[11px] text-slate-400 mt-0.5 flex items-center gap-1.5">
+            <span className={`text-[9px] px-1.5 py-0.5 rounded border font-mono ${protocolStyle(hoveredDev.protocol).badge}`}>
+              {protocolStyle(hoveredDev.protocol).short}
+            </span>
+            <span>{hoveredDev.device_type} · {hoveredDev.manufacturer}</span>
           </div>
           <div className="mt-1.5 flex items-center gap-3 font-mono text-[11px]">
             <span>LQI: <b style={{ color: lqiColor(hoveredDev.lqi) }}>{hoveredDev.lqi ?? '—'}</b></span>

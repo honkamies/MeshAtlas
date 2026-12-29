@@ -1,5 +1,5 @@
 {
-  "name": "Zigbee Atlas",
+  "name": "MeshAtlas (Zigbee, Thread & Matter)",
   "render_readme": true,
   "homeassistant": "2024.12.0"
 }

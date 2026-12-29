@@ -63,13 +63,29 @@ def build_topology(
     by_ieee: dict[str, ZigbeeDevice] = {d.ieee: d for d in devices}
     by_nwk: dict[str, ZigbeeDevice] = {normalize_nwk(d.nwk): d for d in devices}
 
-    coordinator = next((d for d in devices if d.device_type == "Coordinator"), None)
+    coordinator = next((d for d in devices if d.protocol == "zigbee" and d.device_type == "Coordinator"), None)
+    if not coordinator:
+        coordinator = next((d for d in devices if d.device_type in ("Coordinator", "BorderRouter", "MatterHub")), None)
     if not coordinator and devices:
         coordinator = devices[0]
     coord_ieee = coordinator.ieee if coordinator else ""
     network.coordinator_ieee = coord_ieee
     if coordinator and not network.coordinator_name:
         network.coordinator_name = coordinator.name
+
+    # Per-protocol hub lookup (Zigbee -> Coordinator, Thread -> BorderRouter, Matter Wi-Fi -> MatterHub)
+    hub_by_protocol: dict[str, str] = {}
+    for d in devices:
+        if d.device_type in ("Coordinator", "BorderRouter", "MatterHub"):
+            hub_by_protocol.setdefault(d.protocol, d.ieee)
+    if coord_ieee:
+        hub_by_protocol.setdefault("zigbee", coord_ieee)
+
+    def hub_for(dev: ZigbeeDevice) -> str:
+        return hub_by_protocol.get(dev.protocol) or coord_ieee
+
+    def is_hub(dev: ZigbeeDevice) -> bool:
+        return dev.device_type in ("Coordinator", "BorderRouter", "MatterHub")
 
     # Step 1: Build deduplicated links + adjacency map + parent map + routing table
     link_map: dict[tuple[str, str], MeshLink] = {}
@@ -99,10 +115,14 @@ def build_topology(
             existing.is_weak = 0 < existing.lqi < weak_lqi_threshold
             existing.is_broken = is_broken
         else:
+            proto = by_ieee[a].protocol if by_ieee[a].protocol == by_ieee[b].protocol else (
+                by_ieee[a].protocol if by_ieee[a].protocol != "zigbee" else by_ieee[b].protocol
+            )
             link_map[key] = MeshLink(
                 id=f"{key[0]}--{key[1]}",
                 source=key[0],
                 target=key[1],
+                protocol=proto,
                 lqi=lqi,
                 relationship=rel,
                 is_active_route=is_route,
@@ -156,29 +176,42 @@ def build_topology(
             hop_lqi = adj.get(d.ieee, {}).get(hop_dev.ieee) or hop_dev.lqi or d.lqi or 120
             upsert_link(d.ieee, hop_dev.ieee, hop_lqi, "Route", is_route=True)
 
-    # Fallback: If an EndDevice has no neighbor entry at all, link to coordinator if LQI>0 (best effort)
+    # Fallback: If a non-hub device has no neighbor entry, link to its protocol hub
     for d in devices:
-        if d.ieee == coord_ieee:
+        if is_hub(d):
             continue
-        if not adj.get(d.ieee) and d.available and coord_ieee:
-            est_lqi = d.lqi if (d.lqi is not None and d.lqi > 0) else 100
-            upsert_link(d.ieee, coord_ieee, est_lqi, "Parent-Child", is_route=False)
-            parent_of.setdefault(d.ieee, (coord_ieee, est_lqi))
+        target_hub = hub_for(d)
+        if not adj.get(d.ieee) and target_hub and target_hub != d.ieee:
+            est_lqi = d.lqi if (d.lqi is not None and d.lqi > 0) else (160 if d.available else 0)
+            rel_label = (
+                "MatterWiFi"
+                if d.protocol == "matter_wifi"
+                else "ThreadMesh"
+                if d.protocol == "thread"
+                else "Parent-Child"
+            )
+            if d.available or d.protocol != "zigbee":
+                upsert_link(d.ieee, target_hub, est_lqi, rel_label, is_route=d.available)
+                parent_of.setdefault(d.ieee, (target_hub, est_lqi))
 
-    # Step 2: Compute best route from each device -> coordinator
+    # Step 2: Compute best route from each device -> its protocol hub
     def resolve_route(
         dev_ieee: str, excluded: set[str] | None = None
     ) -> tuple[list[str], str, Optional[int]]:
         excluded = excluded or set()
-        if not coord_ieee or dev_ieee in excluded:
+        dev_obj = by_ieee.get(dev_ieee)
+        if not dev_obj or dev_ieee in excluded:
             return [], "unreachable", None
-        if dev_ieee == coord_ieee:
-            return [coord_ieee], "direct", 255
+        target_hub = hub_for(dev_obj)
+        if not target_hub:
+            return [], "unreachable", None
+        if dev_ieee == target_hub or is_hub(dev_obj):
+            return [dev_ieee], "direct", 255
 
-        # Strategy A: Walk coordinator routing table down to dev_ieee (if verified route exists)
-        if not excluded and coord_ieee in route_table and dev_ieee in route_table[coord_ieee]:
-            path_down = [coord_ieee]
-            curr = coord_ieee
+        # Strategy A: Walk hub routing table down to dev_ieee (if verified route exists)
+        if not excluded and target_hub in route_table and dev_ieee in route_table[target_hub]:
+            path_down = [target_hub]
+            curr = target_hub
             visited = {curr}
             ok = True
             for _ in range(10):
@@ -197,14 +230,14 @@ def build_topology(
                 src = "direct" if len(path_up) == 2 else "routing_table"
                 return path_up, src, min_lqi
 
-        # Strategy B: Follow explicit Parent-Child tree up to coordinator
+        # Strategy B: Follow explicit Parent-Child tree up to protocol hub
         if dev_ieee in parent_of:
             path = [dev_ieee]
             curr = dev_ieee
             visited = {curr}
             ok = True
             for _ in range(10):
-                if curr == coord_ieee:
+                if curr == target_hub:
                     break
                 pinfo = parent_of.get(curr)
                 if not pinfo:
@@ -214,18 +247,18 @@ def build_topology(
                 if p_ieee in visited or p_ieee in excluded:
                     ok = False
                     break
-                if p_ieee != coord_ieee and not by_ieee[p_ieee].available:
+                if p_ieee != target_hub and not by_ieee[p_ieee].available:
                     ok = False
                     break
                 path.append(p_ieee)
                 visited.add(p_ieee)
                 curr = p_ieee
-            if ok and path[-1] == coord_ieee:
+            if ok and path[-1] == target_hub:
                 min_lqi = _path_min_lqi(path, adj)
                 src = "direct" if len(path) == 2 else "parent_tree"
                 return path, src, min_lqi
 
-        # Strategy C: LQI-weighted Dijkstra through available Routers/Coordinator
+        # Strategy C: LQI-weighted Dijkstra through available Routers/Hub of same protocol
         pq: list[tuple[float, str]] = [(0.0, dev_ieee)]
         dist: dict[str, float] = {dev_ieee: 0.0}
         prev_node: dict[str, str] = {}
@@ -234,17 +267,16 @@ def build_topology(
             cost, u = heapq.heappop(pq)
             if cost > dist.get(u, math.inf):
                 continue
-            if u == coord_ieee:
+            if u == target_hub:
                 break
-            # Only Coordinator and Routers can forward packets (source dev_ieee can always originate)
             if u != dev_ieee and by_ieee[u].device_type == "EndDevice":
                 continue
             for v, lqi in adj.get(u, {}).items():
                 if v in excluded:
                     continue
-                if v != coord_ieee and not by_ieee[v].available:
+                if v != target_hub and not by_ieee[v].available:
                     continue
-                if v != coord_ieee and by_ieee[v].device_type == "EndDevice":
+                if v != target_hub and by_ieee[v].device_type == "EndDevice":
                     continue
                 ncost = cost + _lqi_cost(lqi)
                 if ncost < dist.get(v, math.inf):
@@ -252,9 +284,9 @@ def build_topology(
                     prev_node[v] = u
                     heapq.heappush(pq, (ncost, v))
 
-        if coord_ieee in dist:
-            path = [coord_ieee]
-            curr = coord_ieee
+        if target_hub in dist:
+            path = [target_hub]
+            curr = target_hub
             while curr != dev_ieee:
                 curr = prev_node[curr]
                 path.append(curr)
@@ -289,13 +321,13 @@ def build_topology(
         d.message_count_1h = msg_counts_1h.get(d.ieee, 0)
 
     # Step 3: SPOF (Single Point of Failure) analysis for online routers
-    online_non_coord = [d for d in devices if d.available and d.ieee != coord_ieee]
+    online_non_hub = [d for d in devices if d.available and not is_hub(d)]
     for r in devices:
         if r.device_type != "Router" or not r.available:
             continue
         orphans = 0
-        for other in online_non_coord:
-            if other.ieee == r.ieee:
+        for other in online_non_hub:
+            if other.ieee == r.ieee or other.protocol != r.protocol:
                 continue
             # Quick skip if r is not in other's current path
             if r.ieee not in other.route_path:
@@ -367,6 +399,13 @@ def build_topology(
     # SPOFs & low battery
     score -= min(10.0, len(spof_routers) * 2.5)
     score -= min(10.0, len(low_batt) * 2.0)
+    channel_conflict = bool(
+        network.channel is not None
+        and network.thread_channel is not None
+        and network.channel == network.thread_channel
+    )
+    if channel_conflict:
+        score -= 4.0
     health_score = max(0, min(100, int(round(score))))
 
     health = HealthSummary(
@@ -375,9 +414,13 @@ def build_topology(
         online_devices=len(online_devs),
         offline_devices=len(offline_devs),
         missing_devices=len(missing_devs),
-        coordinators=sum(1 for d in devices if d.device_type == "Coordinator"),
+        coordinators=sum(1 for d in devices if is_hub(d)),
         routers=sum(1 for d in devices if d.device_type == "Router"),
         end_devices=sum(1 for d in devices if d.device_type == "EndDevice"),
+        zigbee_devices=sum(1 for d in devices if d.protocol == "zigbee"),
+        thread_devices=sum(1 for d in devices if d.protocol == "thread"),
+        matter_wifi_devices=sum(1 for d in devices if d.protocol == "matter_wifi"),
+        channel_conflict=channel_conflict,
         total_links=len(links),
         weak_links=len(weak_links),
         spof_routers=len(spof_routers),

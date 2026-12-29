@@ -37,7 +37,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ network, onScan, sca
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 text-sm font-bold text-slate-100">
               <Server className="w-4 h-4 text-cyan-400" />
-              Connected Zigbee Network
+              Connected Mesh Networks (Zigbee · Thread · Matter)
             </div>
             <button
               onClick={onScan}
@@ -55,6 +55,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ network, onScan, sca
               ['Coordinator', network.coordinator_name || '—'],
               ['Radio Stack', network.radio_type || '—'],
               ['Zigbee Channel', network.channel ? `Channel ${network.channel}` : '—'],
+              ['Thread Network', network.thread_network_name ? `${network.thread_network_name} (CH ${network.thread_channel ?? '?'})` : 'Not detected'],
               ['PAN ID', network.pan_id || '—'],
               ['Extended PAN ID', network.extended_pan_id || '—'],
             ].map(([k, v]) => (
@@ -155,7 +156,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ network, onScan, sca
         <section className="glass-panel rounded-2xl p-5 space-y-3">
           <div className="flex items-center gap-2 text-sm font-bold text-slate-100">
             <Home className="w-4 h-4 text-emerald-400" />
-            Home Assistant Native Integration (HACS Ready)
+            MeshAtlas Home Assistant Integration (HACS Ready)
           </div>
           <p className="text-xs text-slate-400 leading-relaxed">
             Zigbee Atlas ships with a native Home Assistant custom integration (<code className="text-cyan-300">custom_components/zigbee_atlas</code>)
