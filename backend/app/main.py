@@ -371,6 +371,19 @@ async def api_device_history(ieee: str, hours: int = Query(24, ge=1, le=168)):
     }
 
 
+@app.get("/api/devices/{ieee}/usage")
+async def api_device_usage(ieee: str):
+    """Discover Home Assistant automations, scripts, scenes, and dashboard views using this Zigbee device."""
+    if not state.adapter:
+        raise HTTPException(status_code=503, detail="Adapter not initialized")
+    norm = ieee.lower()
+    dev = next((d for d in state.snapshot.devices if d.ieee == norm), None)
+    if not dev:
+        raise HTTPException(status_code=404, detail="Device not found")
+    entity_ids = [e.entity_id for e in dev.entities]
+    return await state.adapter.get_device_usage(norm, dev.device_reg_id, entity_ids)
+
+
 ALLOWED_CONTROL_SERVICES: dict[str, set[str]] = {
     "light": {"turn_on", "turn_off", "toggle"},
     "switch": {"turn_on", "turn_off", "toggle"},

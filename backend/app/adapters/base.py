@@ -50,3 +50,13 @@ class BaseZigbeeAdapter(ABC):
 
     async def remove_device(self, ieee: str, force: bool = False) -> dict:
         return {"ok": False, "message": f"Remove device not supported by {self.name} adapter"}
+
+    async def get_device_usage(self, ieee: str, device_reg_id: str | None, entity_ids: list[str]) -> dict:
+        return {
+            "ieee": ieee,
+            "ha_url": None,
+            "automations": [],
+            "scripts": [],
+            "scenes": [],
+            "dashboards": [],
+        }

@@ -1,4 +1,5 @@
 import type {
+  DeviceUsage,
   FloorplanRecord,
   IncidentRecord,
   LqiSample,
@@ -43,6 +44,8 @@ export const api = {
     req<{ ieee: string; samples: LqiSample[] }>(
       `/api/devices/${encodeURIComponent(ieee)}/history?hours=${hours}`
     ),
+  getDeviceUsage: (ieee: string) =>
+    req<DeviceUsage>(`/api/devices/${encodeURIComponent(ieee)}/usage`),
   traceDevice: (ieee: string, direction: 'uplink' | 'downlink' | 'event' = 'uplink') =>
     req<{ ok: boolean; route_path: string[]; hop_count: number; route_source: string }>(
       `/api/devices/${encodeURIComponent(ieee)}/trace?direction=${direction}`,

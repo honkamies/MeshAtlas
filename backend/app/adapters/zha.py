@@ -3,7 +3,9 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import ssl
+import time
 from datetime import datetime, timezone
 from typing import Any, Optional
 
@@ -43,6 +45,8 @@ class ZHAAdapter(BaseZigbeeAdapter):
         self._coordinator_ieee: str = ""
         self._areas: dict[str, str] = {}
         self._states: dict[str, dict[str, Any]] = {}
+        self._dashboard_index: dict[str, list[dict[str, str]]] = {}
+        self._dashboard_index_ts: float = 0.0
         self._on_topology: Optional[TopologyCallback] = None
         self._on_packet: Optional[PacketCallback] = None
 
@@ -173,6 +177,189 @@ class ZHAAdapter(BaseZigbeeAdapter):
             return {"ok": True, "message": f"Removed '{name}' from ZHA. Ready to re-pair."}
         except Exception as exc:
             return {"ok": False, "message": f"Failed to remove '{name}': {exc}"}
+
+    async def _ensure_dashboard_index(self) -> dict[str, list[dict[str, str]]]:
+        """Build/cache entity_id -> list of HA dashboard views (both storage and YAML)."""
+        now = time.time()
+        if self._dashboard_index and (now - self._dashboard_index_ts) < 120:
+            return self._dashboard_index
+        if not self._ws:
+            return self._dashboard_index
+
+        index: dict[str, list[dict[str, str]]] = {}
+        entity_re = re.compile(r"\b[a-z][a-z0-9_]*\.[a-z0-9_]+\b")
+
+        try:
+            panels = await self._call("get_panels", timeout=10.0) or {}
+        except Exception:
+            panels = {}
+
+        dashboards: list[tuple[Optional[str], str, str]] = []  # (url_path_for_api, url_slug, title)
+        seen_slugs: set[str] = set()
+        for slug, info in panels.items():
+            if not isinstance(info, dict) or info.get("component_name") != "lovelace":
+                continue
+            title = info.get("title") or slug
+            api_path = None if slug == "lovelace" else slug
+            dashboards.append((api_path, slug, str(title)))
+            seen_slugs.add(slug)
+        if "lovelace" not in seen_slugs:
+            dashboards.insert(0, (None, "lovelace", "Overview"))
+
+        for api_path, slug, dash_title in dashboards:
+            try:
+                payload = {"url_path": api_path} if api_path is not None else {}
+                cfg = await self._call("lovelace/config", payload, timeout=8.0)
+            except Exception:
+                continue
+            if not isinstance(cfg, dict):
+                continue
+            views = cfg.get("views") or []
+            for v_idx, view in enumerate(views):
+                if not isinstance(view, dict):
+                    continue
+                v_path = view.get("path")
+                v_slug = str(v_path) if v_path not in (None, "") else str(v_idx)
+                v_title = str(view.get("title") or v_path or f"View {v_idx + 1}")
+                url = f"{self.ha_url}/{slug}/{v_slug}"
+                blob = json.dumps(view)
+                found_entities = set(entity_re.findall(blob))
+                entry = {
+                    "dashboard_title": dash_title,
+                    "dashboard_url_path": slug,
+                    "view_title": v_title,
+                    "view_path": v_slug,
+                    "url": url,
+                }
+                for eid in found_entities:
+                    index.setdefault(eid, []).append(entry)
+
+        self._dashboard_index = index
+        self._dashboard_index_ts = now
+        return index
+
+    async def get_device_usage(
+        self, ieee: str, device_reg_id: str | None, entity_ids: list[str]
+    ) -> dict:
+        if not self._ws:
+            return {
+                "ieee": ieee,
+                "ha_url": self.ha_url,
+                "automations": [],
+                "scripts": [],
+                "scenes": [],
+                "dashboards": [],
+            }
+
+        auto_ids: set[str] = set()
+        script_ids: set[str] = set()
+        scene_ids: set[str] = set()
+
+        # 1. Query HA's built-in search/related for the device itself
+        if device_reg_id:
+            try:
+                rel = await self._call(
+                    "search/related",
+                    {"item_type": "device", "item_id": device_reg_id},
+                    timeout=10.0,
+                ) or {}
+                auto_ids.update(rel.get("automation") or [])
+                script_ids.update(rel.get("script") or [])
+                scene_ids.update(rel.get("scene") or [])
+            except Exception as exc:
+                logger.debug("search/related device failed: %s", exc)
+
+        # Also query search/related for primary entities (catches template/entity-only automations)
+        for eid in entity_ids[:15]:
+            try:
+                rel = await self._call(
+                    "search/related",
+                    {"item_type": "entity", "item_id": eid},
+                    timeout=6.0,
+                ) or {}
+                auto_ids.update(rel.get("automation") or [])
+                script_ids.update(rel.get("script") or [])
+                scene_ids.update(rel.get("scene") or [])
+            except Exception:
+                continue
+
+        # 2. Format automations, scripts, scenes with direct HA Editor URLs
+        automations: list[dict[str, Any]] = []
+        for aid in sorted(auto_ids):
+            st = self._states.get(aid, {})
+            attrs = st.get("attributes") or {}
+            raw_id = attrs.get("id")
+            edit_url = (
+                f"{self.ha_url}/config/automation/edit/{raw_id}"
+                if raw_id
+                else f"{self.ha_url}/config/automation/dashboard"
+            )
+            automations.append(
+                {
+                    "entity_id": aid,
+                    "name": attrs.get("friendly_name") or aid.split(".", 1)[-1].replace("_", " "),
+                    "state": st.get("state") or "unknown",
+                    "last_triggered": attrs.get("last_triggered"),
+                    "edit_url": edit_url,
+                }
+            )
+
+        scripts: list[dict[str, Any]] = []
+        for sid in sorted(script_ids):
+            st = self._states.get(sid, {})
+            attrs = st.get("attributes") or {}
+            obj_id = sid.split(".", 1)[-1]
+            scripts.append(
+                {
+                    "entity_id": sid,
+                    "name": attrs.get("friendly_name") or obj_id.replace("_", " "),
+                    "state": st.get("state") or "unknown",
+                    "edit_url": f"{self.ha_url}/config/script/edit/{obj_id}",
+                }
+            )
+
+        scenes: list[dict[str, Any]] = []
+        for scid in sorted(scene_ids):
+            st = self._states.get(scid, {})
+            attrs = st.get("attributes") or {}
+            raw_id = attrs.get("id")
+            edit_url = (
+                f"{self.ha_url}/config/scene/edit/{raw_id}"
+                if raw_id
+                else f"{self.ha_url}/config/scene/dashboard"
+            )
+            scenes.append(
+                {
+                    "entity_id": scid,
+                    "name": attrs.get("friendly_name") or scid.split(".", 1)[-1].replace("_", " "),
+                    "edit_url": edit_url,
+                }
+            )
+
+        # 3. Match entities against cached Lovelace dashboard view index
+        dash_index = await self._ensure_dashboard_index()
+        dash_map: dict[tuple[str, str], dict[str, Any]] = {}
+        for eid in entity_ids:
+            for hit in dash_index.get(eid, []):
+                key = (hit["dashboard_url_path"], hit["view_path"])
+                if key not in dash_map:
+                    dash_map[key] = {**hit, "matched_entities": [eid]}
+                elif eid not in dash_map[key]["matched_entities"]:
+                    dash_map[key]["matched_entities"].append(eid)
+
+        dashboards = sorted(
+            dash_map.values(),
+            key=lambda x: (x["dashboard_title"].lower(), x["view_title"].lower()),
+        )
+
+        return {
+            "ieee": ieee,
+            "ha_url": self.ha_url,
+            "automations": automations,
+            "scripts": scripts,
+            "scenes": scenes,
+            "dashboards": dashboards,
+        }
 
     async def _delayed_refresh(self, delay: float) -> None:
         await asyncio.sleep(delay)

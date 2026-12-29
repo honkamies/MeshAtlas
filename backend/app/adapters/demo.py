@@ -98,6 +98,37 @@ class DemoAdapter(BaseZigbeeAdapter):
         await self._emit_topology()
         return {"ok": True, "message": f"Demo removed device {ieee}."}
 
+    async def get_device_usage(
+        self, ieee: str, device_reg_id: str | None, entity_ids: list[str]
+    ) -> dict:
+        dev = next((d for d in self._devices if d.ieee == ieee.lower()), None)
+        if not dev or dev.device_type == "Coordinator":
+            return {"ieee": ieee, "ha_url": None, "automations": [], "scripts": [], "scenes": [], "dashboards": []}
+        return {
+            "ieee": ieee,
+            "ha_url": "http://homeassistant.local:8123",
+            "automations": [
+                {
+                    "entity_id": f"automation.{dev.name.lower().replace(' ', '_')}_auto",
+                    "name": f"{dev.area_name or 'Home'}: {dev.name} Automation",
+                    "state": "on",
+                    "edit_url": "http://homeassistant.local:8123/config/automation/dashboard",
+                }
+            ],
+            "scripts": [],
+            "scenes": [],
+            "dashboards": [
+                {
+                    "dashboard_title": "Home Overview",
+                    "dashboard_url_path": "lovelace",
+                    "view_title": dev.area_name or "Main",
+                    "view_path": "0",
+                    "url": "http://homeassistant.local:8123/lovelace/0",
+                    "matched_entities": entity_ids[:1],
+                }
+            ],
+        }
+
     def _build_demo_devices(self) -> list[ZigbeeDevice]:
         now = datetime.now(timezone.utc)
         iso = lambda mins=0: (now - timedelta(minutes=mins)).isoformat()

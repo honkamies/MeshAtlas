@@ -192,4 +192,35 @@ export interface LqiSample {
   available: boolean;
 }
 
+export interface DeviceUsage {
+  ieee: string;
+  ha_url?: string | null;
+  automations: Array<{
+    entity_id: string;
+    name: string;
+    state: string;
+    last_triggered?: string | null;
+    edit_url: string;
+  }>;
+  scripts: Array<{
+    entity_id: string;
+    name: string;
+    state: string;
+    edit_url: string;
+  }>;
+  scenes: Array<{
+    entity_id: string;
+    name: string;
+    edit_url: string;
+  }>;
+  dashboards: Array<{
+    dashboard_title: string;
+    dashboard_url_path: string;
+    view_title: string;
+    view_path: string;
+    url: string;
+    matched_entities: string[];
+  }>;
+}
+
 export type ActiveTab = 'topology' | 'floorplan' | 'health' | 'traffic' | 'settings';
