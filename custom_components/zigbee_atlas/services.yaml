@@ -1,0 +1,59 @@
+permit_join:
+  name: Open Zigbee Pairing (Permit Join)
+  description: Open the Zigbee network for new or re-paired devices, optionally routing joins through a specific healthy router.
+  fields:
+    duration:
+      name: Duration (seconds)
+      description: How long to keep pairing open (0 closes pairing immediately).
+      default: 120
+      selector:
+        number:
+          min: 0
+          max: 254
+          unit_of_measurement: s
+    via_router_ieee:
+      name: Specific Router IEEE (optional)
+      description: Force devices to join through a specific Zigbee router IEEE address.
+      example: "a4:c1:38:11:22:33:44:55"
+      selector:
+        text:
+
+reconfigure_device:
+  name: Reconfigure Zigbee Device
+  description: Re-push Zigbee bindings and attribute reporting without deleting entity IDs or breaking automations.
+  fields:
+    ieee:
+      name: Device IEEE Address
+      required: true
+      example: "00:15:8d:00:08:e1:13:76"
+      selector:
+        text:
+
+remove_device:
+  name: Remove & Re-Pair Zigbee Device
+  description: Remove a stuck or offline Zigbee device from ZHA/Z2M and optionally open pairing immediately so you can re-add it.
+  fields:
+    ieee:
+      name: Device IEEE Address
+      required: true
+      example: "a4:c1:38:28:91:53:92:11"
+      selector:
+        text:
+    start_permit_join:
+      name: Open Pairing Immediately
+      description: Automatically open Permit Join right after deleting the device.
+      default: true
+      selector:
+        boolean:
+    permit_duration:
+      name: Pairing Window (seconds)
+      default: 120
+      selector:
+        number:
+          min: 15
+          max: 254
+          unit_of_measurement: s
+    via_router_ieee:
+      name: Pair via Router IEEE (optional)
+      selector:
+        text:

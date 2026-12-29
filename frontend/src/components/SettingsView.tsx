@@ -1,0 +1,185 @@
+import React, { useEffect, useState } from 'react';
+import { Check, Download, Home, Radar, Save, Server, Sliders } from 'lucide-react';
+import { api, resolveUrl } from '../api';
+import type { NetworkInfo, RuntimeThresholds } from '../types';
+
+interface SettingsViewProps {
+  network: NetworkInfo;
+  onScan: () => void;
+  scanning: boolean;
+}
+
+export const SettingsView: React.FC<SettingsViewProps> = ({ network, onScan, scanning }) => {
+  const [thresholds, setThresholds] = useState<RuntimeThresholds>({
+    stale_hours: 24,
+    weak_lqi_threshold: 80,
+    low_battery_threshold: 20,
+    poll_interval_seconds: 30,
+  });
+  const [saved, setSaved] = useState(false);
+
+  useEffect(() => {
+    api.getSettings().then(setThresholds).catch(() => {});
+  }, []);
+
+  const handleSave = async () => {
+    const updated = await api.updateSettings(thresholds);
+    setThresholds(updated);
+    setSaved(true);
+    setTimeout(() => setSaved(false), 2000);
+  };
+
+  return (
+    <div className="flex-1 h-full overflow-y-auto p-6 atlas-grid-bg">
+      <div className="max-w-4xl mx-auto space-y-6">
+        {/* Zigbee Network Coordinator Card */}
+        <section className="glass-panel rounded-2xl p-5 space-y-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2 text-sm font-bold text-slate-100">
+              <Server className="w-4 h-4 text-cyan-400" />
+              Connected Zigbee Network
+            </div>
+            <button
+              onClick={onScan}
+              disabled={scanning}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 border border-cyan-500/40 text-xs font-medium"
+            >
+              <Radar className={`w-3.5 h-3.5 ${scanning ? 'animate-spin' : ''}`} />
+              Trigger Active Topology Scan
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 md:grid-cols-3 gap-3 text-xs">
+            {[
+              ['Backend Adapter', network.source.toUpperCase()],
+              ['Coordinator', network.coordinator_name || '—'],
+              ['Radio Stack', network.radio_type || '—'],
+              ['Zigbee Channel', network.channel ? `Channel ${network.channel}` : '—'],
+              ['PAN ID', network.pan_id || '—'],
+              ['Extended PAN ID', network.extended_pan_id || '—'],
+            ].map(([k, v]) => (
+              <div key={k} className="rounded-xl bg-slate-900/80 border border-slate-800 p-3">
+                <div className="text-[10px] uppercase text-slate-500">{k}</div>
+                <div className="mt-1 font-mono text-slate-200 truncate">{v}</div>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* Alerting & Diagnostic Thresholds */}
+        <section className="glass-panel rounded-2xl p-5 space-y-4">
+          <div className="flex items-center gap-2 text-sm font-bold text-slate-100">
+            <Sliders className="w-4 h-4 text-violet-400" />
+            Diagnostic & Failure Thresholds
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+            <label className="space-y-1">
+              <span className="text-slate-300">Weak LQI Warning Threshold (0–255)</span>
+              <input
+                type="number"
+                min={10}
+                max={200}
+                value={thresholds.weak_lqi_threshold}
+                onChange={(e) =>
+                  setThresholds((t) => ({ ...t, weak_lqi_threshold: Number(e.target.value) }))
+                }
+                className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-slate-100 font-mono"
+              />
+            </label>
+
+            <label className="space-y-1">
+              <span className="text-slate-300">Low Battery Alert (%)</span>
+              <input
+                type="number"
+                min={5}
+                max={50}
+                value={thresholds.low_battery_threshold}
+                onChange={(e) =>
+                  setThresholds((t) => ({ ...t, low_battery_threshold: Number(e.target.value) }))
+                }
+                className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-slate-100 font-mono"
+              />
+            </label>
+
+            <label className="space-y-1">
+              <span className="text-slate-300">Stale Device Threshold (hours)</span>
+              <input
+                type="number"
+                min={1}
+                max={720}
+                value={thresholds.stale_hours}
+                onChange={(e) =>
+                  setThresholds((t) => ({ ...t, stale_hours: Number(e.target.value) }))
+                }
+                className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-slate-100 font-mono"
+              />
+            </label>
+
+            <label className="space-y-1">
+              <span className="text-slate-300">Topology Poll Interval (seconds)</span>
+              <input
+                type="number"
+                min={10}
+                max={300}
+                value={thresholds.poll_interval_seconds}
+                onChange={(e) =>
+                  setThresholds((t) => ({ ...t, poll_interval_seconds: Number(e.target.value) }))
+                }
+                className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-slate-100 font-mono"
+              />
+            </label>
+          </div>
+
+          <div className="flex items-center justify-between pt-2">
+            <a
+              href={resolveUrl('/api/floorplans/export')}
+              download="zigbee-atlas-floorplans.json"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium border border-slate-700"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Export Floorplan Placements JSON
+            </a>
+
+            <button
+              onClick={handleSave}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-cyan-500 to-sky-500 hover:from-cyan-400 hover:to-sky-400 text-slate-950 font-semibold text-xs transition"
+            >
+              {saved ? <Check className="w-4 h-4" /> : <Save className="w-4 h-4" />}
+              {saved ? 'Saved!' : 'Save Thresholds'}
+            </button>
+          </div>
+        </section>
+
+        {/* Home Assistant Integration Card */}
+        <section className="glass-panel rounded-2xl p-5 space-y-3">
+          <div className="flex items-center gap-2 text-sm font-bold text-slate-100">
+            <Home className="w-4 h-4 text-emerald-400" />
+            Home Assistant Native Integration (HACS Ready)
+          </div>
+          <p className="text-xs text-slate-400 leading-relaxed">
+            Zigbee Atlas ships with a native Home Assistant custom integration (<code className="text-cyan-300">custom_components/zigbee_atlas</code>)
+            that adds a <b>Zigbee Atlas</b> sidebar panel directly inside Home Assistant and creates native sensors for automations:
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] font-mono text-slate-300">
+            <div className="px-3 py-2 rounded-lg bg-slate-900/90 border border-slate-800">
+              sensor.zigbee_atlas_health_score
+            </div>
+            <div className="px-3 py-2 rounded-lg bg-slate-900/90 border border-slate-800">
+              sensor.zigbee_atlas_offline_devices
+            </div>
+            <div className="px-3 py-2 rounded-lg bg-slate-900/90 border border-slate-800">
+              binary_sensor.zigbee_atlas_mesh_healthy
+            </div>
+            <div className="px-3 py-2 rounded-lg bg-slate-900/90 border border-slate-800">
+              button.zigbee_atlas_topology_scan
+            </div>
+          </div>
+          <div className="text-[11px] text-slate-400">
+            Summary API endpoint for HA: <code className="text-cyan-300">{window.location.origin}/api/ha-summary</code>
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+};

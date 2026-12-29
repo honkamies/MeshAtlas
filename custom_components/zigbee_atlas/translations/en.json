@@ -1,0 +1,34 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to Zigbee Atlas",
+        "description": "Enter the URL of your Zigbee Atlas instance.",
+        "data": {
+          "url": "Zigbee Atlas URL",
+          "scan_interval": "Poll Interval (seconds)",
+          "register_panel": "Add Zigbee Atlas to Home Assistant sidebar",
+          "panel_title": "Sidebar Panel Title"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Unable to reach Zigbee Atlas (/api/ha-summary). Check URL and network."
+    },
+    "abort": {
+      "already_configured": "This Zigbee Atlas instance is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Zigbee Atlas Options",
+        "data": {
+          "scan_interval": "Poll Interval (seconds)",
+          "register_panel": "Add Zigbee Atlas to Home Assistant sidebar",
+          "panel_title": "Sidebar Panel Title"
+        }
+      }
+    }
+  }
+}

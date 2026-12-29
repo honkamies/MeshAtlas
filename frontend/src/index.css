@@ -1,0 +1,48 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    background-color: #060a14;
+    color: #f1f5f9;
+  }
+}
+
+/* Custom sleek dark scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: rgba(12, 19, 36, 0.5);
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(56, 189, 248, 0.25);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(56, 189, 248, 0.45);
+}
+
+.glass-panel {
+  background: rgba(12, 19, 36, 0.84);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(51, 78, 128, 0.45);
+}
+
+.atlas-grid-bg {
+  background-image:
+    radial-gradient(circle at 20% 20%, rgba(34, 211, 238, 0.08), transparent 45%),
+    radial-gradient(circle at 80% 80%, rgba(139, 92, 246, 0.08), transparent 45%),
+    linear-gradient(rgba(30, 44, 74, 0.24) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(30, 44, 74, 0.24) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 36px 36px, 36px 36px;
+}

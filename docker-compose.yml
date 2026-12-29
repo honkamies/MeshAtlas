@@ -1,0 +1,27 @@
+services:
+  zigbee-atlas:
+    build: .
+    container_name: zigbee-atlas
+    restart: unless-stopped
+    ports:
+      - "${ZIGBEE_ATLAS_PORT:-8095}:8095"
+    environment:
+      # Data source: "auto", "zha", "z2m", or "demo"
+      ZIGBEE_ATLAS_SOURCE: ${ZIGBEE_ATLAS_SOURCE:-auto}
+      # Home Assistant ZHA settings
+      HA_URL: ${HA_URL:-http://homeassistant.local:8123}
+      HA_TOKEN: ${HA_TOKEN:-}
+      HA_VERIFY_SSL: ${HA_VERIFY_SSL:-true}
+      # Zigbee2MQTT settings (if using Z2M instead of ZHA)
+      MQTT_HOST: ${MQTT_HOST:-}
+      MQTT_PORT: ${MQTT_PORT:-1883}
+      MQTT_USERNAME: ${MQTT_USERNAME:-}
+      MQTT_PASSWORD: ${MQTT_PASSWORD:-}
+      MQTT_BASE_TOPIC: ${MQTT_BASE_TOPIC:-zigbee2mqtt}
+      # Diagnostic thresholds
+      POLL_INTERVAL_SECONDS: ${POLL_INTERVAL_SECONDS:-30}
+      WEAK_LQI_THRESHOLD: ${WEAK_LQI_THRESHOLD:-80}
+      LOW_BATTERY_THRESHOLD: ${LOW_BATTERY_THRESHOLD:-20}
+      STALE_HOURS: ${STALE_HOURS:-24}
+    volumes:
+      - ./data:/data
