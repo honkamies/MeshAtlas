@@ -245,3 +245,33 @@ export interface DeviceUsage {
 }
 
 export type ActiveTab = 'topology' | 'floorplan' | 'health' | 'traffic' | 'settings';
+
+export interface FloorplanEmbedConfig {
+  enabled: boolean;
+  floorId?: string | null;
+  viewMode?: 'single' | 'grid' | 'stack3d';
+  heatmap?: boolean;
+  links?: boolean;
+  crossFloor?: boolean;
+  labels?: boolean;
+  flow?: boolean;
+  dim?: number;
+  pins?: number;
+  protocol?: ProtocolFilter;
+  controls?: boolean;
+  interactive?: boolean;
+}
+
+export interface VersionStatus {
+  enabled: boolean;
+  repo: string;
+  current_version: string;
+  latest_version: string;
+  update_available: boolean;
+  release_name?: string | null;
+  release_url?: string | null;
+  release_summary?: string | null;
+  published_at?: string | null;
+  checked_at?: string | null;
+  error?: string | null;
+}

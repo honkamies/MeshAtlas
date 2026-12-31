@@ -34,8 +34,8 @@ class ZigbeeAtlasScanButton(CoordinatorEntity[ZigbeeAtlasCoordinator], ButtonEnt
         self._attr_unique_id = f"{entry.entry_id}_topology_scan"
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, entry.entry_id)},
-            name="Zigbee Atlas",
-            manufacturer="Zigbee Atlas",
+            name="MeshAtlas",
+            manufacturer="MeshAtlas",
             model="Mesh Topology & Diagnostics Platform",
             configuration_url=coordinator.base_url,
         )
@@ -54,8 +54,8 @@ class ZigbeeAtlasPermitJoinButton(CoordinatorEntity[ZigbeeAtlasCoordinator], But
         self._attr_unique_id = f"{entry.entry_id}_permit_join_120s"
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, entry.entry_id)},
-            name="Zigbee Atlas",
-            manufacturer="Zigbee Atlas",
+            name="MeshAtlas",
+            manufacturer="MeshAtlas",
             model="Mesh Topology & Diagnostics Platform",
             configuration_url=coordinator.base_url,
         )

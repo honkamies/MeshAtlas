@@ -1,5 +1,8 @@
 services:
   zigbee-atlas:
+    # Option A (pre-built multi-arch image from GHCR — recommended for easy updates):
+    # image: ghcr.io/honkamies/meshatlas:latest
+    # Option B (build locally from source):
     build: .
     container_name: zigbee-atlas
     restart: unless-stopped
@@ -23,5 +26,7 @@ services:
       WEAK_LQI_THRESHOLD: ${WEAK_LQI_THRESHOLD:-80}
       LOW_BATTERY_THRESHOLD: ${LOW_BATTERY_THRESHOLD:-20}
       STALE_HOURS: ${STALE_HOURS:-24}
+      # Automatic GitHub Release update checker (set false to disable outbound checks)
+      CHECK_UPDATES: ${CHECK_UPDATES:-true}
     volumes:
       - ./data:/data

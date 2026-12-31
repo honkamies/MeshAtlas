@@ -1,15 +1,34 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Download, Home, Radar, Save, Server, Sliders } from 'lucide-react';
+import {
+  ArrowUpCircle,
+  Check,
+  Download,
+  ExternalLink,
+  Home,
+  Radar,
+  RefreshCw,
+  Save,
+  Server,
+  Sliders,
+} from 'lucide-react';
 import { api, resolveUrl } from '../api';
-import type { NetworkInfo, RuntimeThresholds } from '../types';
+import type { NetworkInfo, RuntimeThresholds, VersionStatus } from '../types';
 
 interface SettingsViewProps {
   network: NetworkInfo;
   onScan: () => void;
   scanning: boolean;
+  versionStatus?: VersionStatus | null;
+  onVersionChecked?: (v: VersionStatus) => void;
 }
 
-export const SettingsView: React.FC<SettingsViewProps> = ({ network, onScan, scanning }) => {
+export const SettingsView: React.FC<SettingsViewProps> = ({
+  network,
+  onScan,
+  scanning,
+  versionStatus,
+  onVersionChecked,
+}) => {
   const [thresholds, setThresholds] = useState<RuntimeThresholds>({
     stale_hours: 24,
     weak_lqi_threshold: 80,
@@ -17,10 +36,36 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ network, onScan, sca
     poll_interval_seconds: 30,
   });
   const [saved, setSaved] = useState(false);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [localVersion, setLocalVersion] = useState<VersionStatus | null>(versionStatus ?? null);
+
+  useEffect(() => {
+    if (versionStatus) setLocalVersion(versionStatus);
+  }, [versionStatus]);
 
   useEffect(() => {
     api.getSettings().then(setThresholds).catch(() => {});
+    if (!localVersion) {
+      api
+        .getVersionStatus(false)
+        .then((v) => {
+          setLocalVersion(v);
+          onVersionChecked?.(v);
+        })
+        .catch(() => {});
+    }
   }, []);
+
+  const handleCheckUpdates = async () => {
+    setCheckingUpdate(true);
+    try {
+      const v = await api.getVersionStatus(true);
+      setLocalVersion(v);
+      onVersionChecked?.(v);
+    } finally {
+      setCheckingUpdate(false);
+    }
+  };
 
   const handleSave = async () => {
     const updated = await api.updateSettings(thresholds);
@@ -159,8 +204,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ network, onScan, sca
             MeshAtlas Home Assistant Integration (HACS Ready)
           </div>
           <p className="text-xs text-slate-400 leading-relaxed">
-            Zigbee Atlas ships with a native Home Assistant custom integration (<code className="text-cyan-300">custom_components/zigbee_atlas</code>)
-            that adds a <b>Zigbee Atlas</b> sidebar panel directly inside Home Assistant and creates native sensors for automations:
+            MeshAtlas ships with a native Home Assistant custom integration (<code className="text-cyan-300">custom_components/zigbee_atlas</code>)
+            that adds a sidebar panel directly inside Home Assistant and creates native sensors, buttons, and a native <b>Update</b> entity:
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] font-mono text-slate-300">
             <div className="px-3 py-2 rounded-lg bg-slate-900/90 border border-slate-800">
@@ -170,15 +215,97 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ network, onScan, sca
               sensor.zigbee_atlas_offline_devices
             </div>
             <div className="px-3 py-2 rounded-lg bg-slate-900/90 border border-slate-800">
-              binary_sensor.zigbee_atlas_mesh_healthy
+              binary_sensor.zigbee_atlas_mesh_problem
             </div>
             <div className="px-3 py-2 rounded-lg bg-slate-900/90 border border-slate-800">
-              button.zigbee_atlas_topology_scan
+              update.zigbee_atlas_meshatlas_server
             </div>
           </div>
           <div className="text-[11px] text-slate-400">
             Summary API endpoint for HA: <code className="text-cyan-300">{window.location.origin}/api/ha-summary</code>
           </div>
+        </section>
+
+        {/* Version & Automatic Update Checker Card */}
+        <section className="glass-panel rounded-2xl p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-sm font-bold text-slate-100">
+              <ArrowUpCircle className="w-4 h-4 text-cyan-400" />
+              MeshAtlas Version &amp; Updates
+            </div>
+            <div className="flex items-center gap-2">
+              {localVersion?.release_url && (
+                <a
+                  href={localVersion.release_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium transition"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  Release Notes
+                </a>
+              )}
+              <button
+                onClick={handleCheckUpdates}
+                disabled={checkingUpdate}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 border border-cyan-500/40 text-xs font-medium disabled:opacity-50 transition"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${checkingUpdate ? 'animate-spin' : ''}`} />
+                {checkingUpdate ? 'Checking…' : 'Check Now'}
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+            <div className="rounded-xl bg-slate-900/80 border border-slate-800 p-3">
+              <div className="text-[10px] uppercase text-slate-500">Installed Version</div>
+              <div className="mt-1 font-mono text-slate-100 font-semibold">
+                v{localVersion?.current_version || '2.1.0'}
+              </div>
+            </div>
+            <div className="rounded-xl bg-slate-900/80 border border-slate-800 p-3">
+              <div className="text-[10px] uppercase text-slate-500">Latest GitHub Release</div>
+              <div className="mt-1 font-mono text-cyan-300 font-semibold">
+                {localVersion?.latest_version ? `v${localVersion.latest_version}` : '—'}
+              </div>
+            </div>
+            <div className="rounded-xl bg-slate-900/80 border border-slate-800 p-3">
+              <div className="text-[10px] uppercase text-slate-500">Status</div>
+              <div className="mt-1">
+                {localVersion?.enabled === false ? (
+                  <span className="text-slate-400">Disabled (CHECK_UPDATES=false)</span>
+                ) : localVersion?.update_available ? (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-200 border border-amber-400/40 font-semibold text-[11px]">
+                    Update Available
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 font-semibold text-[11px]">
+                    <Check className="w-3 h-3" />
+                    Up to date
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {localVersion?.update_available && (
+            <div className="rounded-xl bg-amber-500/10 border border-amber-500/35 p-3.5 text-xs space-y-2">
+              <div className="font-semibold text-amber-200">
+                New release available: {localVersion.release_name || `v${localVersion.latest_version}`}
+              </div>
+              {localVersion.release_summary && (
+                <p className="text-slate-300 whitespace-pre-line leading-relaxed text-[11px]">
+                  {localVersion.release_summary}
+                </p>
+              )}
+              <div className="text-[11px] text-slate-400 pt-1">
+                Update Docker container:{' '}
+                <code className="px-1.5 py-0.5 rounded bg-slate-950 text-cyan-300 border border-slate-800">
+                  docker compose pull &amp;&amp; docker compose up -d
+                </code>
+              </div>
+            </div>
+          )}
         </section>
       </div>
     </div>

@@ -51,12 +51,11 @@ Modern smart homes rarely run a single wireless protocol anymore — you have **
   - **3 instant layouts:** Force-Directed Mesh, Radial Hop Rings, and Hierarchical Tree.
   - Distinct iconography for **Coordinator**, **Routers**, **End Devices**, **Offline/Missing Devices**, and **Single-Point-of-Failure (SPOF) Routers**.
   - LQI color-coded links, active route highlighting, drag-and-pin nodes, pan/zoom, search, and smart filters (`All`, `Routers`, `End`, `Offline`, `Weak LQI`, `SPOF`).
-- **Floorplan Studio (Custom Image Overlay)**
-  - Upload **your own floorplan images** (PNG, JPG, WebP, SVG) with **multi-floor support** (Ground Floor, Upstairs, Yard, Garage, etc.).
-  - Drag-and-drop or click-to-place devices onto their real-world rooms.
-  - **RF Signal Coverage / LQI Heatmap Overlay** to spot weak zones visually.
-  - **Live glowing message packets flying across your floorplan** in real time.
-  - Background dim control, pin scaling, JSON backup export, and one-click **PNG snapshot export**.
+- **Floorplan Studio, Multi-Floor 3D Stack & Built-in Blueprint Builder**
+  - Upload **your own multi-floor images** (PNG, JPG, WebP, SVG) **or draw your own floorplans from scratch** inside the built-in **Cyber-Blueprint Builder** (rooms, walls, 4-way flip/mirror doors, double-pane windows, stairs, fixtures, custom colors, real-world `m`/inches scale or Freeform mode, exact length inputs, element locking, double-click quick selection, and starter templates).
+  - Switch seamlessly between **Single Floor (2D)**, **All Floors Side-by-Side Grid**, and an interactive **3D Isometric Stacked Building View** with vertical cross-floor RF beams and live packets traveling between floors.
+  - **RF Signal Coverage / LQI Heatmap Overlay**, cross-floor portal badges, floor stack reordering, and one-click **PNG snapshot export**.
+  - **Embeddable Home Assistant Dashboard Card (`?embed=floorplan`):** Click **HA Card** to generate a ready-to-paste `type: iframe` Webpage card showing only your live floorplan & devices—complete with a compact floating quick-control popup to toggle lights, check telemetry, and trace routes directly from your HA dashboard.
 - **Live Hop-by-Hop Message Flow & Route Tracer**
   - Streams real-time Zigbee events (`state_changed`, `zha_event`, `call_service` in ZHA, or live MQTT topics in Zigbee2MQTT).
   - Reconstructs actual multi-hop paths using **Zigbee Routing Tables**, **Parent-Child Trees**, and **LQI-Weighted Dijkstra Shortest Paths** (clearly labeled per device).
@@ -76,10 +75,11 @@ Modern smart homes rarely run a single wireless protocol anymore — you have **
 - **Failure, Outage & Missing Device Tracker (SQLite)**
   - Tracks offline transitions, vanished ("ghost/missing") devices, weak LQI links, low batteries, and SPOF routers.
   - Computes an overall **Mesh Health Score (0–100%)**, per-device **Uptime %**, **24h LQI sparklines**, and actionable root-cause hints.
-- **Native Home Assistant Integration (HACS-Ready)**
+- **Native Home Assistant Integration & Automatic Update Detection**
   - Ships with `custom_components/zigbee_atlas` featuring a **100% UI Config Flow** (no YAML required).
-  - Automatically registers a **Zigbee Atlas sidebar panel** (`mdi:zigbee`) right inside Home Assistant.
-  - Exposes native sensors (`sensor.zigbee_atlas_health_score`, `sensor.zigbee_atlas_offline_devices`, `binary_sensor.zigbee_atlas_mesh_problem`, `button.zigbee_atlas_trigger_topology_scan`, etc.) for HA dashboards & outage alert automations.
+  - Automatically registers a **MeshAtlas sidebar panel** right inside Home Assistant.
+  - Exposes native sensors (`sensor.zigbee_atlas_health_score`, `sensor.zigbee_atlas_offline_devices`, `binary_sensor.zigbee_atlas_mesh_problem`, `button.zigbee_atlas_trigger_topology_scan`, etc.) plus a native **`update.zigbee_atlas_meshatlas_server`** Update entity so new MeshAtlas releases appear in **Home Assistant → Settings → Updates**.
+  - Built-in cached GitHub Releases update checker in the web UI (opt-out via `CHECK_UPDATES=false`) and pre-built multi-arch Docker images (`ghcr.io/honkamies/meshatlas:latest` for `amd64` & `arm64`).
 
 ---
 
@@ -87,10 +87,10 @@ Modern smart homes rarely run a single wireless protocol anymore — you have **
 
 ```mermaid
 flowchart LR
-    HA["Home Assistant (ZHA WebSocket)"] --> API["Zigbee Atlas Backend (FastAPI + SQLite)"]
+    HA["Home Assistant (ZHA · Thread OTBR · Matter)"] --> API["MeshAtlas Backend (FastAPI + SQLite)"]
     Z2M["Zigbee2MQTT (MQTT Broker)"] --> API
-    API --> UI["Interactive Web UI (Mesh + Floorplan Studio)"]
-    API --> HAC["HA Custom Integration (Sensors + Sidebar Panel)"]
+    API --> UI["Interactive Web UI (Mesh + Multi-Floor 3D Studio + Blueprint Builder)"]
+    API --> HAC["HA Custom Integration (Sensors + Update Entity + Sidebar Panel + Embed Card)"]
 ```
 
 ---
@@ -109,7 +109,7 @@ flowchart LR
    - **For Zigbee2MQTT:** set `ZIGBEE_ATLAS_SOURCE=z2m` and `MQTT_HOST` (plus optional credentials/base topic).
    - **To try Demo Mode instantly:** set `ZIGBEE_ATLAS_DEMO=true`.
 
-3. Launch:
+3. Launch (or uncomment `image: ghcr.io/honkamies/meshatlas:latest` in `docker-compose.yml` for pre-built `amd64`/`arm64` images):
    ```bash
    docker compose up -d --build
    ```
@@ -122,8 +122,8 @@ flowchart LR
 
 1. In HACS, add this repository as a **Custom Repository** (category: **Integration**), or copy `custom_components/zigbee_atlas` into your Home Assistant `/config/custom_components/zigbee_atlas` directory.
 2. Restart Home Assistant.
-3. Go to **Settings → Devices & Services → Add Integration → Zigbee Atlas**.
-4. Enter your Zigbee Atlas URL (e.g. `http://192.168.1.50:8095`) and leave **Add Zigbee Atlas to Home Assistant sidebar** checked.
+3. Go to **Settings → Devices & Services → Add Integration → MeshAtlas (Zigbee, Thread & Matter)**.
+4. Enter your MeshAtlas URL (e.g. `http://192.168.1.50:8095`) and leave **Add MeshAtlas to Home Assistant sidebar** checked.
 
 ### Exposed Home Assistant Entities
 
@@ -139,6 +139,7 @@ flowchart LR
 | `sensor.zigbee_atlas_messages_per_minute` | Live Zigbee message rate |
 | `binary_sensor.zigbee_atlas_mesh_problem` | Turns `on` when devices drop offline or health degrades |
 | `button.zigbee_atlas_trigger_topology_scan` | Triggers an active ZHA/Z2M topology scan |
+| `update.zigbee_atlas_meshatlas_server` | Native Home Assistant Update entity for new MeshAtlas GitHub Releases |
 
 ---
 
@@ -156,7 +157,8 @@ flowchart LR
 - `POST /api/devices/{ieee}/trace` — Fire an on-demand visual route trace pulse
 - `POST /api/simulate-outage` — Simulate router outages (`{"offline_ieees": [...]}`)
 - `POST /api/scan` — Trigger an active ZHA/Z2M topology scan
-- `GET / POST / DELETE /api/floorplans` — Multi-floor custom image and device placement management
+- `GET / POST / PATCH / DELETE /api/floorplans` — Multi-floor images, reordering, built-in blueprint SVG updates (`PUT /api/floorplans/{id}/image`), and device placements
+- `GET /api/version` — Installed version & latest GitHub Release update status (`?force=true` to re-check)
 - `WS /ws` — Real-time topology & live message flow stream
 
 ---

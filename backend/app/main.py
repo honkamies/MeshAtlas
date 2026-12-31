@@ -27,6 +27,7 @@ from .adapters.zha import ZHAAdapter
 from .config import settings
 from .database import AtlasDatabase
 from .graph_engine import build_topology, simulate_outage
+from .updater import UpdateChecker
 from .models import (
     FloorplanRecord,
     HealthSummary,
@@ -68,6 +69,7 @@ class AtlasState:
         self._last_network: NetworkInfo = self.snapshot.network
         self.permit_join_until: Optional[str] = None
         self.permit_join_router: Optional[str] = None
+        self.updater = UpdateChecker()
 
     def _load_thresholds(self) -> RuntimeThresholds:
         saved = self.db.get_setting("thresholds")
@@ -288,9 +290,11 @@ def _create_adapter() -> BaseZigbeeAdapter:
 async def lifespan(_app: FastAPI):
     state.adapter = _create_adapter()
     await state.adapter.start(state.handle_topology, state.handle_packet)
+    state.updater.start()
     try:
         yield
     finally:
+        await state.updater.stop()
         if state.adapter:
             await state.adapter.stop()
 
@@ -321,7 +325,14 @@ async def api_health():
         "connected": state.snapshot.network.connected,
         "health": state.snapshot.health.model_dump(),
         "network": state.snapshot.network.model_dump(),
+        "update": state.updater.status,
     }
+
+
+@app.get("/api/version")
+async def api_version(force: bool = False):
+    """Return current MeshAtlas version and latest GitHub Release update status."""
+    return await state.updater.check(force=force)
 
 
 @app.get("/api/ha-summary")
@@ -329,8 +340,14 @@ async def api_ha_summary():
     """Compact endpoint designed for the Home Assistant custom integration coordinator."""
     h = state.snapshot.health
     n = state.snapshot.network
+    u = state.updater.status
     return {
         "version": __version__,
+        "latest_version": u.get("latest_version") or __version__,
+        "update_available": bool(u.get("update_available", False)),
+        "release_name": u.get("release_name"),
+        "release_url": u.get("release_url"),
+        "release_summary": u.get("release_summary"),
         "source": n.source,
         "connected": n.connected,
         "channel": n.channel,
@@ -650,6 +667,7 @@ async def api_list_floorplans():
 async def api_upload_floorplan(
     name: str = Form(...),
     file: UploadFile = File(...),
+    floor_order: Optional[int] = Form(None),
 ):
     orig = Path(file.filename or "floorplan.png")
     ext = orig.suffix.lower()
@@ -677,9 +695,35 @@ async def api_upload_floorplan(
     dest = state.db.floorplans_dir / safe_filename
     dest.write_bytes(content)
 
-    record = state.db.create_floorplan(fp_id, name.strip() or "Floorplan", safe_filename, width, height)
+    record = state.db.create_floorplan(
+        fp_id,
+        name.strip() or "Floorplan",
+        safe_filename,
+        width,
+        height,
+        floor_order=floor_order,
+    )
     await state.broadcast({"type": "floorplans_updated"})
     return record
+
+
+class ReorderFloorplansReq(BaseModel):
+    ordered_ids: list[str]
+
+
+@app.put("/api/floorplans/reorder")
+async def api_reorder_floorplans(req: ReorderFloorplansReq):
+    """Persist vertical floor stacking order (index 0 = lowest floor, last = highest floor)."""
+    if not req.ordered_ids:
+        raise HTTPException(status_code=400, detail="ordered_ids cannot be empty")
+    state.db.reorder_floorplans(req.ordered_ids)
+    await state.broadcast({"type": "floorplans_updated"})
+    return {"ok": True, "floorplans": [fp.model_dump() for fp in state.db.list_floorplans()]}
+
+
+@app.get("/api/floorplans/export")
+async def api_export_floorplans():
+    return JSONResponse(state.db.export_placements())
 
 
 @app.get("/api/floorplans/{floorplan_id}/image")
@@ -690,16 +734,73 @@ async def api_floorplan_image(floorplan_id: str):
     path = (state.db.floorplans_dir / fp.filename).resolve()
     if not str(path).startswith(str(state.db.floorplans_dir.resolve())) or not path.is_file():
         raise HTTPException(status_code=404, detail="Floorplan image missing on disk")
-    return FileResponse(path)
+    media_type = "image/svg+xml" if path.suffix.lower() == ".svg" else None
+    return FileResponse(path, media_type=media_type, headers={"Cache-Control": "no-cache"})
 
 
-class RenameFloorplanReq(BaseModel):
-    name: str
+@app.put("/api/floorplans/{floorplan_id}/image", response_model=FloorplanRecord)
+async def api_replace_floorplan_image(
+    floorplan_id: str,
+    file: UploadFile = File(...),
+    name: Optional[str] = Form(None),
+):
+    """Replace an existing floorplan image (e.g. re-saving from built-in Floorplan Builder) without losing device pins."""
+    existing = state.db.get_floorplan(floorplan_id)
+    if not existing:
+        raise HTTPException(status_code=404, detail="Floorplan not found")
+
+    orig = Path(file.filename or "floorplan.svg")
+    ext = orig.suffix.lower()
+    if ext not in ALLOWED_IMAGE_EXTS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported image format '{ext}'. Allowed: {', '.join(sorted(ALLOWED_IMAGE_EXTS))}",
+        )
+    content = await file.read()
+    if len(content) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=400, detail="Image exceeds 20 MB limit")
+    if len(content) == 0:
+        raise HTTPException(status_code=400, detail="Empty file uploaded")
+
+    width, height = 1400, 900
+    if ext != ".svg":
+        try:
+            with Image.open(io.BytesIO(content)) as im:
+                width, height = im.size
+        except Exception:
+            raise HTTPException(status_code=400, detail="Uploaded file is not a valid image")
+
+    new_filename = f"{floorplan_id}-{uuid.uuid4().hex[:6]}{ext}"
+    dest = state.db.floorplans_dir / new_filename
+    dest.write_bytes(content)
+
+    clean_name = name.strip() if name and name.strip() else None
+    old_filename = state.db.update_floorplan_image(floorplan_id, new_filename, width, height, name=clean_name)
+    if old_filename and old_filename != new_filename:
+        old_path = state.db.floorplans_dir / old_filename
+        if old_path.is_file():
+            try:
+                old_path.unlink()
+            except Exception:
+                pass
+
+    await state.broadcast({"type": "floorplans_updated"})
+    updated = state.db.get_floorplan(floorplan_id)
+    assert updated is not None
+    return updated
+
+
+class UpdateFloorplanReq(BaseModel):
+    name: Optional[str] = None
+    floor_order: Optional[int] = None
 
 
 @app.patch("/api/floorplans/{floorplan_id}")
-async def api_rename_floorplan(floorplan_id: str, req: RenameFloorplanReq):
-    if not state.db.rename_floorplan(floorplan_id, req.name.strip() or "Floorplan"):
+async def api_update_floorplan(floorplan_id: str, req: UpdateFloorplanReq):
+    clean_name = req.name.strip() if req.name is not None else None
+    if clean_name == "":
+        clean_name = "Floorplan"
+    if not state.db.update_floorplan(floorplan_id, name=clean_name, floor_order=req.floor_order):
         raise HTTPException(status_code=404, detail="Floorplan not found")
     await state.broadcast({"type": "floorplans_updated"})
     return {"ok": True}
@@ -724,11 +825,23 @@ async def api_delete_floorplan(floorplan_id: str):
 async def api_upsert_placement(floorplan_id: str, update: PlacementUpdate):
     if not state.db.get_floorplan(floorplan_id):
         raise HTTPException(status_code=404, detail="Floorplan not found")
-    state.db.upsert_placement(floorplan_id, update.ieee.lower(), update.x, update.y)
+    state.db.upsert_placement(
+        floorplan_id,
+        update.ieee.lower(),
+        update.x,
+        update.y,
+        exclusive=update.exclusive,
+    )
     await state.broadcast(
         {
             "type": "placement_updated",
-            "data": {"floorplan_id": floorplan_id, "ieee": update.ieee.lower(), "x": update.x, "y": update.y},
+            "data": {
+                "floorplan_id": floorplan_id,
+                "ieee": update.ieee.lower(),
+                "x": update.x,
+                "y": update.y,
+                "exclusive": update.exclusive,
+            },
         }
     )
     return {"ok": True}
@@ -739,11 +852,6 @@ async def api_delete_placement(floorplan_id: str, ieee: str):
     state.db.delete_placement(floorplan_id, ieee.lower())
     await state.broadcast({"type": "floorplans_updated"})
     return {"ok": True}
-
-
-@app.get("/api/floorplans/export")
-async def api_export_floorplans():
-    return JSONResponse(state.db.export_placements())
 
 
 # -------------------- Live WebSocket --------------------

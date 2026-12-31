@@ -36,6 +36,11 @@ class Settings:
     low_battery_threshold: int = int(os.getenv("LOW_BATTERY_THRESHOLD", "20"))
     api_key: str = os.getenv("ZIGBEE_ATLAS_API_KEY", "")
 
+    # Automatic GitHub release update checker (privacy-friendly, opt-out via CHECK_UPDATES=false)
+    check_updates: bool = os.getenv("CHECK_UPDATES", "true").lower() not in ("0", "false", "no")
+    github_repo: str = os.getenv("MESHATLAS_GITHUB_REPO", "honkamies/MeshAtlas").strip()
+    update_check_interval_seconds: int = int(os.getenv("UPDATE_CHECK_INTERVAL_SECONDS", "21600"))
+
     def resolved_ha_token(self) -> str:
         if self.ha_token:
             return self.ha_token.strip()

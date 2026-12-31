@@ -189,6 +189,7 @@ class PlacementUpdate(BaseModel):
     ieee: str
     x: float  # 0.0 .. 1.0 normalized
     y: float  # 0.0 .. 1.0 normalized
+    exclusive: bool = True  # Move device off other floors when placed on a new floor
 
 
 class RuntimeThresholds(BaseModel):

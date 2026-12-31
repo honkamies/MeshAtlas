@@ -29,8 +29,8 @@ class ZigbeeAtlasMeshProblemSensor(CoordinatorEntity[ZigbeeAtlasCoordinator], Bi
         self._attr_unique_id = f"{entry.entry_id}_mesh_problem"
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, entry.entry_id)},
-            name="Zigbee Atlas",
-            manufacturer="Zigbee Atlas",
+            name="MeshAtlas",
+            manufacturer="MeshAtlas",
             model="Mesh Topology & Diagnostics Platform",
             configuration_url=coordinator.base_url,
         )

@@ -9,12 +9,71 @@ import { TopNav } from './components/TopNav';
 import { TopologyCanvas } from './components/TopologyCanvas';
 import type {
   ActiveTab,
+  FloorplanEmbedConfig,
   FloorplanRecord,
   IncidentRecord,
   OutageSimulationResult,
+  ProtocolFilter,
   TopologySnapshot,
   TrafficPacket,
+  VersionStatus,
 } from './types';
+
+function parseEmbedConfig(): {
+  embed: FloorplanEmbedConfig;
+  initialTab: ActiveTab;
+  initialDevice: string | null;
+} {
+  const params = new URLSearchParams(window.location.search);
+  const embedMode = params.get('embed');
+  const isFloorplanEmbed = embedMode === 'floorplan';
+  const boolParam = (key: string, def: boolean) => {
+    const v = params.get(key);
+    if (v === null) return def;
+    return v !== '0' && v.toLowerCase() !== 'false';
+  };
+  const numParam = (key: string, def: number, min: number, max: number) => {
+    const raw = params.get(key);
+    if (raw === null) return def;
+    const n = Number(raw);
+    return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : def;
+  };
+  const viewRaw = params.get('view');
+  const viewMode =
+    viewRaw === 'grid' || viewRaw === 'stack3d' || viewRaw === 'single' ? viewRaw : undefined;
+  const protoRaw = params.get('protocol');
+  const protocol: ProtocolFilter =
+    protoRaw === 'zigbee' || protoRaw === 'thread' || protoRaw === 'matter_wifi'
+      ? protoRaw
+      : 'all';
+
+  const tabRaw = params.get('tab');
+  const initialTab: ActiveTab = isFloorplanEmbed
+    ? 'floorplan'
+    : tabRaw === 'floorplan' || tabRaw === 'health' || tabRaw === 'traffic' || tabRaw === 'settings'
+      ? tabRaw
+      : 'topology';
+
+  return {
+    embed: {
+      enabled: isFloorplanEmbed,
+      floorId: params.get('floor'),
+      viewMode,
+      heatmap: boolParam('heatmap', true),
+      links: boolParam('links', true),
+      crossFloor: boolParam('cross', true),
+      labels: boolParam('labels', true),
+      flow: boolParam('flow', true),
+      dim: numParam('dim', 74, 20, 110),
+      pins: numParam('pins', 1.0, 0.7, 1.5),
+      protocol,
+      controls: boolParam('controls', true),
+      interactive: boolParam('interactive', true),
+    },
+    initialTab,
+    initialDevice: params.get('device'),
+  };
+}
 
 const EMPTY_SNAPSHOT: TopologySnapshot = {
   network: {
@@ -53,16 +112,19 @@ const EMPTY_SNAPSHOT: TopologySnapshot = {
 };
 
 export function App() {
-  const [activeTab, setActiveTab] = useState<ActiveTab>('topology');
+  const urlInit = useMemo(() => parseEmbedConfig(), []);
+  const embedConfig = urlInit.embed;
+  const [activeTab, setActiveTab] = useState<ActiveTab>(urlInit.initialTab);
   const [snapshot, setSnapshot] = useState<TopologySnapshot>(EMPTY_SNAPSHOT);
   const [packets, setPackets] = useState<TrafficPacket[]>([]);
   const [latestPacket, setLatestPacket] = useState<TrafficPacket | null>(null);
   const [incidents, setIncidents] = useState<IncidentRecord[]>([]);
   const [floorplans, setFloorplans] = useState<FloorplanRecord[]>([]);
-  const [selectedIeee, setSelectedIeee] = useState<string | null>(null);
+  const [selectedIeee, setSelectedIeee] = useState<string | null>(urlInit.initialDevice);
   const [wsConnected, setWsConnected] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [versionStatus, setVersionStatus] = useState<VersionStatus | null>(null);
 
   // What-If Router Outage Simulation state
   const [simulatedOffline, setSimulatedOffline] = useState<string[]>([]);
@@ -96,7 +158,10 @@ export function App() {
 
   useEffect(() => {
     loadAll();
-  }, [loadAll]);
+    if (!embedConfig.enabled) {
+      api.getVersionStatus(false).then(setVersionStatus).catch(() => {});
+    }
+  }, [loadAll, embedConfig.enabled]);
 
   // Live WebSocket Connection with auto-reconnect
   const wsRef = useRef<WebSocket | null>(null);
@@ -248,20 +313,23 @@ export function App() {
 
   return (
     <div className="h-screen w-screen flex flex-col bg-[#060a14] text-slate-100 overflow-hidden">
-      <TopNav
-        activeTab={activeTab}
-        setActiveTab={setActiveTab}
-        network={snapshot.network}
-        health={snapshot.health}
-        wsConnected={wsConnected}
-        scanning={scanning}
-        onScan={handleScan}
-        onRefresh={handleRefresh}
-        onTogglePermitJoin={handleTogglePermitJoin}
-      />
+      {!embedConfig.enabled && (
+        <TopNav
+          activeTab={activeTab}
+          setActiveTab={setActiveTab}
+          network={snapshot.network}
+          health={snapshot.health}
+          wsConnected={wsConnected}
+          scanning={scanning}
+          onScan={handleScan}
+          onRefresh={handleRefresh}
+          onTogglePermitJoin={handleTogglePermitJoin}
+          versionStatus={versionStatus}
+        />
+      )}
 
       <main className="flex-1 flex min-h-0 overflow-hidden relative">
-        {activeTab === 'topology' && (
+        {!embedConfig.enabled && activeTab === 'topology' && (
           <TopologyCanvas
             devices={snapshot.devices}
             links={snapshot.links}
@@ -277,7 +345,7 @@ export function App() {
           />
         )}
 
-        {activeTab === 'floorplan' && (
+        {(embedConfig.enabled || activeTab === 'floorplan') && (
           <FloorplanStudio
             devices={snapshot.devices}
             links={snapshot.links}
@@ -286,10 +354,12 @@ export function App() {
             selectedIeee={selectedIeee}
             onSelectDevice={setSelectedIeee}
             latestPacket={latestPacket}
+            embedConfig={embedConfig}
+            onNotify={showToast}
           />
         )}
 
-        {activeTab === 'health' && (
+        {!embedConfig.enabled && activeTab === 'health' && (
           <HealthFailuresView
             network={snapshot.network}
             health={snapshot.health}
@@ -302,27 +372,35 @@ export function App() {
           />
         )}
 
-        {activeTab === 'traffic' && (
+        {!embedConfig.enabled && activeTab === 'traffic' && (
           <LiveTrafficView packets={packets} onInspectDevice={handleInspectFromList} />
         )}
 
-        {activeTab === 'settings' && (
-          <SettingsView network={snapshot.network} onScan={handleScan} scanning={scanning} />
-        )}
-
-        {selectedDevice && (activeTab === 'topology' || activeTab === 'floorplan') && (
-          <DeviceInspector
-            device={selectedDevice}
+        {!embedConfig.enabled && activeTab === 'settings' && (
+          <SettingsView
             network={snapshot.network}
-            allDevices={snapshot.devices}
-            onClose={() => setSelectedIeee(null)}
-            onSelectDevice={setSelectedIeee}
-            onSimulateOutage={handleToggleSimulateOutage}
-            isSimulatedOffline={simulatedOffline.includes(selectedDevice.ieee)}
-            onRefresh={loadAll}
-            onNotify={showToast}
+            onScan={handleScan}
+            scanning={scanning}
+            versionStatus={versionStatus}
+            onVersionChecked={setVersionStatus}
           />
         )}
+
+        {!embedConfig.enabled &&
+          selectedDevice &&
+          (activeTab === 'topology' || activeTab === 'floorplan') && (
+            <DeviceInspector
+              device={selectedDevice}
+              network={snapshot.network}
+              allDevices={snapshot.devices}
+              onClose={() => setSelectedIeee(null)}
+              onSelectDevice={setSelectedIeee}
+              onSimulateOutage={handleToggleSimulateOutage}
+              isSimulatedOffline={simulatedOffline.includes(selectedDevice.ieee)}
+              onRefresh={loadAll}
+              onNotify={showToast}
+            />
+          )}
 
         {toast && (
           <div className="fixed bottom-4 left-1/2 -translate-x-1/2 glass-panel border-cyan-400/50 bg-slate-900/95 px-4 py-2 rounded-full text-xs text-cyan-100 shadow-2xl z-50">

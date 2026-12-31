@@ -8,5 +8,5 @@ CONF_PANEL_TITLE = "panel_title"
 
 DEFAULT_URL = "http://homeassistant.local:8095"
 DEFAULT_SCAN_INTERVAL = 30
-DEFAULT_PANEL_TITLE = "Zigbee Atlas"
+DEFAULT_PANEL_TITLE = "MeshAtlas"
 PANEL_URL_PATH = "zigbee-atlas"

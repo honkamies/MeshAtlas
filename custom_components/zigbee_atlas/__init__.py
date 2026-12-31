@@ -22,7 +22,12 @@ from .const import (
 from .coordinator import ZigbeeAtlasCoordinator
 
 _LOGGER = logging.getLogger(__name__)
-PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.BINARY_SENSOR, Platform.BUTTON]
+PLATFORMS: list[Platform] = [
+    Platform.SENSOR,
+    Platform.BINARY_SENSOR,
+    Platform.BUTTON,
+    Platform.UPDATE,
+]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -52,7 +57,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 hass,
                 component_name="iframe",
                 sidebar_title=panel_title,
-                sidebar_icon="mdi:zigbee",
+                sidebar_icon="mdi:access-point-network",
                 frontend_url_path=PANEL_URL_PATH,
                 config={"url": url},
                 require_admin=False,

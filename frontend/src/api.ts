@@ -7,6 +7,7 @@ import type {
   RuntimeThresholds,
   TopologySnapshot,
   TrafficPacket,
+  VersionStatus,
 } from './types';
 
 function apiBase(): string {
@@ -112,6 +113,8 @@ export const api = {
     }),
   triggerScan: () => req<{ ok: boolean; message: string }>('/api/scan', { method: 'POST' }),
   refreshNow: () => req<{ ok: boolean }>('/api/refresh', { method: 'POST' }),
+  getVersionStatus: (force = false) =>
+    req<VersionStatus>(`/api/version?force=${force ? 'true' : 'false'}`),
   getSettings: () => req<RuntimeThresholds>('/api/settings'),
   updateSettings: (t: RuntimeThresholds) =>
     req<RuntimeThresholds>('/api/settings', {
@@ -120,11 +123,33 @@ export const api = {
       body: JSON.stringify(t),
     }),
   listFloorplans: () => req<FloorplanRecord[]>('/api/floorplans'),
-  uploadFloorplan: async (name: string, file: File): Promise<FloorplanRecord> => {
+  uploadFloorplan: async (
+    name: string,
+    file: File,
+    floorOrder?: number
+  ): Promise<FloorplanRecord> => {
     const fd = new FormData();
     fd.append('name', name);
     fd.append('file', file);
+    if (floorOrder !== undefined) {
+      fd.append('floor_order', String(floorOrder));
+    }
     return req<FloorplanRecord>('/api/floorplans', { method: 'POST', body: fd });
+  },
+  replaceFloorplanImage: async (
+    floorplanId: string,
+    file: File,
+    name?: string
+  ): Promise<FloorplanRecord> => {
+    const fd = new FormData();
+    fd.append('file', file);
+    if (name !== undefined) {
+      fd.append('name', name);
+    }
+    return req<FloorplanRecord>(`/api/floorplans/${encodeURIComponent(floorplanId)}/image`, {
+      method: 'PUT',
+      body: fd,
+    });
   },
   renameFloorplan: (id: string, name: string) =>
     req<{ ok: boolean }>(`/api/floorplans/${encodeURIComponent(id)}`, {
@@ -132,13 +157,25 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name }),
     }),
+  reorderFloorplans: (orderedIds: string[]) =>
+    req<{ ok: boolean; floorplans: FloorplanRecord[] }>('/api/floorplans/reorder', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ordered_ids: orderedIds }),
+    }),
   deleteFloorplan: (id: string) =>
     req<{ ok: boolean }>(`/api/floorplans/${encodeURIComponent(id)}`, { method: 'DELETE' }),
-  upsertPlacement: (floorplanId: string, ieee: string, x: number, y: number) =>
+  upsertPlacement: (
+    floorplanId: string,
+    ieee: string,
+    x: number,
+    y: number,
+    exclusive = true
+  ) =>
     req<{ ok: boolean }>(`/api/floorplans/${encodeURIComponent(floorplanId)}/placements`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ieee, x, y }),
+      body: JSON.stringify({ ieee, x, y, exclusive }),
     }),
   deletePlacement: (floorplanId: string, ieee: string) =>
     req<{ ok: boolean }>(

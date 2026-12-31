@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
+  ArrowUpCircle,
   Map,
   Network,
   PlusCircle,
@@ -12,7 +13,7 @@ import {
   ShieldAlert,
   ShieldCheck,
 } from 'lucide-react';
-import type { ActiveTab, HealthSummary, NetworkInfo } from '../types';
+import type { ActiveTab, HealthSummary, NetworkInfo, VersionStatus } from '../types';
 
 interface TopNavProps {
   activeTab: ActiveTab;
@@ -24,6 +25,7 @@ interface TopNavProps {
   onScan: () => void;
   onRefresh: () => void;
   onTogglePermitJoin: () => void;
+  versionStatus?: VersionStatus | null;
 }
 
 export const TopNav: React.FC<TopNavProps> = ({
@@ -36,6 +38,7 @@ export const TopNav: React.FC<TopNavProps> = ({
   onScan,
   onRefresh,
   onTogglePermitJoin,
+  versionStatus,
 }) => {
   const [permitRemaining, setPermitRemaining] = useState(0);
 
@@ -132,6 +135,17 @@ export const TopNav: React.FC<TopNavProps> = ({
 
       {/* Right Status Pills & Actions */}
       <div className="flex items-center gap-2 shrink-0">
+        {versionStatus?.update_available && (
+          <button
+            onClick={() => setActiveTab('settings')}
+            className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/50 text-xs font-semibold shadow-sm shadow-amber-500/15 transition"
+            title={`New MeshAtlas release v${versionStatus.latest_version} available — click for update details`}
+          >
+            <ArrowUpCircle className="w-3.5 h-3.5 text-amber-300" />
+            <span>v{versionStatus.latest_version}</span>
+          </button>
+        )}
+
         {/* Live WS indicator */}
         <div
           className="hidden lg:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900/80 border border-slate-800 text-[11px] font-mono"

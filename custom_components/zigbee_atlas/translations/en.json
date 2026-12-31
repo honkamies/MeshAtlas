@@ -2,30 +2,30 @@
   "config": {
     "step": {
       "user": {
-        "title": "Connect to Zigbee Atlas",
-        "description": "Enter the URL of your Zigbee Atlas instance.",
+        "title": "Connect to MeshAtlas",
+        "description": "Enter the URL of your MeshAtlas instance.",
         "data": {
-          "url": "Zigbee Atlas URL",
+          "url": "MeshAtlas URL",
           "scan_interval": "Poll Interval (seconds)",
-          "register_panel": "Add Zigbee Atlas to Home Assistant sidebar",
+          "register_panel": "Add MeshAtlas to Home Assistant sidebar",
           "panel_title": "Sidebar Panel Title"
         }
       }
     },
     "error": {
-      "cannot_connect": "Unable to reach Zigbee Atlas (/api/ha-summary). Check URL and network."
+      "cannot_connect": "Unable to reach MeshAtlas (/api/ha-summary). Check URL and network."
     },
     "abort": {
-      "already_configured": "This Zigbee Atlas instance is already configured."
+      "already_configured": "This MeshAtlas instance is already configured."
     }
   },
   "options": {
     "step": {
       "init": {
-        "title": "Zigbee Atlas Options",
+        "title": "MeshAtlas Options",
         "data": {
           "scan_interval": "Poll Interval (seconds)",
-          "register_panel": "Add Zigbee Atlas to Home Assistant sidebar",
+          "register_panel": "Add MeshAtlas to Home Assistant sidebar",
           "panel_title": "Sidebar Panel Title"
         }
       }

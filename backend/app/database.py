@@ -476,12 +476,21 @@ class AtlasDatabase:
         return None
 
     def create_floorplan(
-        self, floorplan_id: str, name: str, filename: str, width: int, height: int
+        self,
+        floorplan_id: str,
+        name: str,
+        filename: str,
+        width: int,
+        height: int,
+        floor_order: Optional[int] = None,
     ) -> FloorplanRecord:
         now = utc_now_iso()
         with self._lock, self._conn() as conn:
-            row = conn.execute("SELECT COALESCE(MAX(floor_order), -1) + 1 AS nxt FROM floorplans").fetchone()
-            order = int(row["nxt"]) if row else 0
+            if floor_order is None:
+                row = conn.execute("SELECT COALESCE(MAX(floor_order), -1) + 1 AS nxt FROM floorplans").fetchone()
+                order = int(row["nxt"]) if row else 0
+            else:
+                order = int(floor_order)
             conn.execute(
                 "INSERT INTO floorplans(id, name, filename, width, height, floor_order, created_at) "
                 "VALUES (?, ?, ?, ?, ?, ?, ?)",
@@ -499,10 +508,67 @@ class AtlasDatabase:
             placements={},
         )
 
-    def rename_floorplan(self, floorplan_id: str, name: str) -> bool:
+    def update_floorplan(
+        self,
+        floorplan_id: str,
+        name: Optional[str] = None,
+        floor_order: Optional[int] = None,
+    ) -> bool:
+        updates: list[str] = []
+        params: list[Any] = []
+        if name is not None:
+            updates.append("name = ?")
+            params.append(name)
+        if floor_order is not None:
+            updates.append("floor_order = ?")
+            params.append(int(floor_order))
+        if not updates:
+            return False
+        params.append(floorplan_id)
         with self._lock, self._conn() as conn:
-            cur = conn.execute("UPDATE floorplans SET name = ? WHERE id = ?", (name, floorplan_id))
+            cur = conn.execute(
+                f"UPDATE floorplans SET {', '.join(updates)} WHERE id = ?",
+                tuple(params),
+            )
             return cur.rowcount > 0
+
+    def rename_floorplan(self, floorplan_id: str, name: str) -> bool:
+        return self.update_floorplan(floorplan_id, name=name)
+
+    def reorder_floorplans(self, ordered_ids: list[str]) -> None:
+        """Persist explicit floor_order (0 = lowest level, N-1 = highest level)."""
+        with self._lock, self._conn() as conn:
+            for idx, fp_id in enumerate(ordered_ids):
+                conn.execute(
+                    "UPDATE floorplans SET floor_order = ? WHERE id = ?",
+                    (idx, fp_id),
+                )
+
+    def update_floorplan_image(
+        self,
+        floorplan_id: str,
+        filename: str,
+        width: int,
+        height: int,
+        name: Optional[str] = None,
+    ) -> Optional[str]:
+        """Replace a floorplan's stored image while preserving all device placements. Returns old filename."""
+        with self._lock, self._conn() as conn:
+            row = conn.execute("SELECT filename FROM floorplans WHERE id = ?", (floorplan_id,)).fetchone()
+            if not row:
+                return None
+            old_filename = row["filename"]
+            if name is not None:
+                conn.execute(
+                    "UPDATE floorplans SET filename = ?, width = ?, height = ?, name = ? WHERE id = ?",
+                    (filename, width, height, name, floorplan_id),
+                )
+            else:
+                conn.execute(
+                    "UPDATE floorplans SET filename = ?, width = ?, height = ? WHERE id = ?",
+                    (filename, width, height, floorplan_id),
+                )
+            return old_filename
 
     def delete_floorplan(self, floorplan_id: str) -> Optional[str]:
         with self._lock, self._conn() as conn:
@@ -513,10 +579,22 @@ class AtlasDatabase:
             conn.execute("DELETE FROM floorplans WHERE id = ?", (floorplan_id,))
             return filename
 
-    def upsert_placement(self, floorplan_id: str, ieee: str, x: float, y: float) -> None:
+    def upsert_placement(
+        self,
+        floorplan_id: str,
+        ieee: str,
+        x: float,
+        y: float,
+        exclusive: bool = True,
+    ) -> None:
         x_c = max(0.0, min(1.0, float(x)))
         y_c = max(0.0, min(1.0, float(y)))
         with self._lock, self._conn() as conn:
+            if exclusive:
+                conn.execute(
+                    "DELETE FROM floorplan_placements WHERE ieee = ? AND floorplan_id != ?",
+                    (ieee, floorplan_id),
+                )
             conn.execute(
                 "INSERT INTO floorplan_placements(floorplan_id, ieee, x, y) VALUES (?, ?, ?, ?) "
                 "ON CONFLICT(floorplan_id, ieee) DO UPDATE SET x = excluded.x, y = excluded.y",
